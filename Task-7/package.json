@@ -1,0 +1,11 @@
+{
+  "name": "task7-lambda",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.mjs",
+  "dependencies": {
+    "@aws-sdk/client-iam": "^3.863.0",
+    "@aws-sdk/client-dynamodb": "^3.863.0",
+    "@aws-sdk/client-s3": "^3.863.0"
+  }
+}

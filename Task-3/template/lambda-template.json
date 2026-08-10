@@ -1,0 +1,61 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Creates a Lambda function in the target account",
+
+  "Parameters": {
+    "LambdaExecutionRoleArn": {
+      "Type": "String",
+      "Description": "Execution role for Lambda"
+    },
+
+    "FunctionName": {
+      "Type": "String",
+      "Default": "CrossAccountCreatedLambda"
+    }
+  },
+
+  "Resources": {
+
+    "TargetLambda": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+
+        "FunctionName": {
+          "Ref": "FunctionName"
+        },
+
+        "Runtime": "nodejs22.x",
+
+        "Handler": "index.handler",
+
+        "Timeout": 30,
+
+        "Role": {
+          "Ref": "LambdaExecutionRoleArn"
+        },
+
+        "Code": {
+          "ZipFile": "exports.handler = async()=>{ return 'Hello from Cross Account Lambda'; }"
+        }
+
+      }
+    }
+
+  },
+
+  "Outputs": {
+
+    "LambdaArn": {
+
+      "Value": {
+        "Fn::GetAtt": [
+          "TargetLambda",
+          "Arn"
+        ]
+      }
+
+    }
+
+  }
+
+}

@@ -1,0 +1,34 @@
+[
+  {
+    "EmployeeId": "101",
+    "Department": "IT",
+    "Name": "Sai",
+    "Age": 22,
+    "City": "Hyderabad",
+    "Email": "sai@example.com"
+  },
+  {
+    "EmployeeId": "102",
+    "Department": "HR",
+    "Name": "Rahul",
+    "Age": 25,
+    "City": "Chennai",
+    "Email": "rahul@example.com"
+  },
+  {
+    "EmployeeId": "103",
+    "Department": "Finance",
+    "Name": "Kiran",
+    "Age": 27,
+    "City": "Bangalore",
+    "Email": "kiran@example.com"
+  },
+  {
+    "EmployeeId": "104",
+    "Department": "Sales",
+    "Name": "Anjali",
+    "Age": 24,
+    "City": "Mumbai",
+    "Email": "anjali@example.com"
+  }
+]

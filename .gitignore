@@ -1,0 +1,26 @@
+# AWS credentials
+.aws/
+credentials
+config
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Lambda packages
+*.zip
+
+# Node.js
+node_modules/
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/

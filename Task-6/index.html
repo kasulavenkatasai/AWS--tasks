@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Task 6 - IAM Roles</title>
+
+    <style>
+        body{
+            font-family: Arial;
+            margin:40px;
+        }
+
+        button{
+            padding:12px 20px;
+            font-size:16px;
+            cursor:pointer;
+        }
+
+        pre{
+            margin-top:20px;
+            background:#f4f4f4;
+            padding:15px;
+            border-radius:5px;
+        }
+    </style>
+
+</head>
+
+<body>
+
+<h2>IAM Roles</h2>
+
+<button onclick="getRoles()">Show IAM Roles</button>
+
+<pre id="result"></pre>
+
+<script>
+
+const apiUrl = "https://bimw3eo7k4.execute-api.us-east-1.amazonaws.com/roles";
+
+async function getRoles(){
+
+    try{
+
+        const response = await fetch(apiUrl);
+
+        const data = await response.json();
+
+        document.getElementById("result").textContent =
+        JSON.stringify(data,null,2);
+
+    }
+
+    catch(error){
+
+        document.getElementById("result").textContent =
+        error;
+
+    }
+
+}
+
+</script>
+
+</body>
+
+</html>

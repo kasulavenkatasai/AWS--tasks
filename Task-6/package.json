@@ -1,0 +1,13 @@
+{
+  "name": "task6-lambda",
+  "version": "1.0.0",
+  "description": "Task 6 Lambda",
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-iam": "^3.863.0"
+  }
+}

@@ -1,0 +1,151 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Task 4 - CloudFormation Stack Inventory",
+
+  "Resources": {
+
+    "CloudFormationTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "CloudFormationStacks",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "StackId",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "StackId",
+            "KeyType": "HASH"
+          }
+        ],
+        "StreamSpecification": {
+          "StreamViewType": "NEW_AND_OLD_IMAGES"
+        }
+      }
+    },
+
+    "LambdaExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "Task4LambdaExecutionRole",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+
+        "ManagedPolicyArns": [
+          "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+        ],
+
+        "Policies": [
+          {
+            "PolicyName": "Task4Policy",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "cloudformation:ListStacks",
+                    "cloudformation:DescribeStacks"
+                  ],
+                  "Resource": "*"
+                },
+
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:PutItem",
+                    "dynamodb:GetItem",
+                    "dynamodb:UpdateItem",
+                    "dynamodb:Scan"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "CloudFormationTable",
+                      "Arn"
+                    ]
+                  }
+                },
+
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetRecords",
+                    "dynamodb:GetShardIterator",
+                    "dynamodb:DescribeStream",
+                    "dynamodb:ListStreams"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "CloudFormationTable",
+                      "StreamArn"
+                    ]
+                  }
+                }
+
+              ]
+            }
+          }
+        ]
+      }
+    },
+
+    "CloudFormationLambda": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "CloudFormationStackLambda",
+        "Runtime": "nodejs22.x",
+        "Handler": "index.handler",
+        "Role": {
+          "Fn::GetAtt": [
+            "LambdaExecutionRole",
+            "Arn"
+          ]
+        },
+        "Timeout": 60,
+
+        "Environment": {
+          "Variables": {
+            "TABLE_NAME": "CloudFormationStacks"
+          }
+        },
+
+        "Code": {
+          "ZipFile": "exports.handler = async()=>{console.log('Upload lambda.zip after stack creation');};"
+        }
+      }
+    },
+
+    "DynamoDBEventSourceMapping": {
+      "Type": "AWS::Lambda::EventSourceMapping",
+      "Properties": {
+        "BatchSize": 1,
+        "Enabled": true,
+        "StartingPosition": "LATEST",
+        "EventSourceArn": {
+          "Fn::GetAtt": [
+            "CloudFormationTable",
+            "StreamArn"
+          ]
+        },
+        "FunctionName": {
+          "Ref": "CloudFormationLambda"
+        }
+      }
+    }
+
+  }
+}

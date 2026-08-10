@@ -1,0 +1,134 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Task 2 - EventBridge Trigger for IAM Role Creation",
+  "Resources": {
+    "IAMRolesTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "IAMRoles",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "rolearn",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "rolearn",
+            "KeyType": "HASH"
+          }
+        ]
+      }
+    },
+    "LambdaExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "LambdaExecutionRole-New",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": ["sts:AssumeRole"]
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+        ],
+        "Policies": [
+          {
+            "PolicyName": "IAMAndDynamoDBPolicy",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": ["iam:GetRole", "iam:ListAttachedRolePolicies"],
+                  "Resource": "*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": ["dynamodb:PutItem"],
+                  "Resource": { "Fn::GetAtt": ["IAMRolesTable", "Arn"] }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": ["sns:Publish"],
+                  "Resource": { "Ref": "IAMRoleSNSTopic" }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "ListIAMRolesLambda": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "ListIAMRolesLambda",
+        "Runtime": "nodejs22.x",
+        "Handler": "index.handler",
+        "Role": { "Fn::GetAtt": ["LambdaExecutionRole", "Arn"] },
+        "Timeout": 60,
+        "Environment": {
+          "Variables": {
+            "TABLE_NAME": "IAMRoles",
+            "SNS_TOPIC_ARN": { "Ref": "IAMRoleSNSTopic" }
+          }
+        },
+        "Code": {
+          "ZipFile": "exports.handler = async () => {\n  console.log(\"Replace this inline code with your actual Lambda deployment package.\");\n};"
+        }
+      }
+    },
+    "IAMRoleSNSTopic": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+        "TopicName": "IAMRoleNotificationTopic"
+      }
+    },
+    "IAMRoleEmailSubscription": {
+      "Type": "AWS::SNS::Subscription",
+      "Properties": {
+        "TopicArn": { "Ref": "IAMRoleSNSTopic" },
+        "Protocol": "email",
+        "Endpoint": "kasulavenkatasai@gmail.com"
+      }
+    },
+    "IAMCreateRoleEventRule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Name": "IAMCreateRoleRule",
+        "Description": "Trigger Lambda when an IAM Role is created",
+        "EventPattern": {
+          "source": ["aws.iam"],
+          "detail-type": ["AWS API Call via CloudTrail"],
+          "detail": {
+            "eventSource": ["iam.amazonaws.com"],
+            "eventName": ["CreateRole"]
+          }
+        },
+        "Targets": [
+          {
+            "Arn": { "Fn::GetAtt": ["ListIAMRolesLambda", "Arn"] },
+            "Id": "LambdaTarget"
+          }
+        ]
+      }
+    },
+    "LambdaInvokePermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "FunctionName": { "Ref": "ListIAMRolesLambda" },
+        "Action": "lambda:InvokeFunction",
+        "Principal": "events.amazonaws.com",
+        "SourceArn": { "Fn::GetAtt": ["IAMCreateRoleEventRule", "Arn"] }
+      }
+    }
+  }
+}

@@ -1,0 +1,277 @@
+{
+    "AWSTemplateFormatVersion": "2010-09-09",
+    "Description": "Task 7 - IAM Role Monitoring",
+    "Resources": {
+        "RolePolicyTable": {
+            "Type": "AWS::DynamoDB::Table",
+            "Properties": {
+                "TableName": {
+                    "Fn::Sub": "${AWS::StackName}-RoleTable"
+                },
+                "BillingMode": "PAY_PER_REQUEST",
+                "AttributeDefinitions": [
+                    {
+                        "AttributeName": "RoleName",
+                        "AttributeType": "S"
+                    },
+                    {
+                        "AttributeName": "PolicyName",
+                        "AttributeType": "S"
+                    }
+                ],
+                "KeySchema": [
+                    {
+                        "AttributeName": "RoleName",
+                        "KeyType": "HASH"
+                    },
+                    {
+                        "AttributeName": "PolicyName",
+                        "KeyType": "RANGE"
+                    }
+                ]
+            }
+        },
+        "PolicyBucket": {
+            "Type": "AWS::S3::Bucket",
+            "Properties": {
+                "BucketName": {
+                    "Fn::Sub": "${AWS::AccountId}-${AWS::StackName}-policybucket"
+                }
+            }
+        },
+        "RoleQueue": {
+            "Type": "AWS::SQS::Queue",
+            "Properties": {
+                "QueueName": {
+                    "Fn::Sub": "${AWS::StackName}-Queue"
+                },
+                "VisibilityTimeout": 120
+            }
+        },
+        "LambdaExecutionRole": {
+            "Type": "AWS::IAM::Role",
+            "Properties": {
+                "RoleName": {
+                    "Fn::Sub": "${AWS::StackName}-LambdaRole"
+                },
+                "AssumeRolePolicyDocument": {
+                    "Version": "2012-10-17",
+                    "Statement": [
+                        {
+                            "Effect": "Allow",
+                            "Principal": {
+                                "Service": "lambda.amazonaws.com"
+                            },
+                            "Action": "sts:AssumeRole"
+                        }
+                    ]
+                },
+                "ManagedPolicyArns": [
+                    "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+                ],
+                "Policies": [
+                    {
+                        "PolicyName": "Task7Policy",
+                        "PolicyDocument": {
+                            "Version": "2012-10-17",
+                            "Statement": [
+                                {
+                                    "Effect": "Allow",
+                                    "Action": [
+                                        "iam:GetRole",
+                                        "iam:ListAttachedRolePolicies",
+                                        "iam:GetPolicy",
+                                        "iam:GetPolicyVersion",
+                                        "iam:ListRolePolicies",
+                                        "iam:GetRolePolicy"
+                                    ],
+                                    "Resource": "*"
+                                },
+                                {
+                                    "Effect": "Allow",
+                                    "Action": [
+                                        "dynamodb:GetItem",
+                                        "dynamodb:PutItem",
+                                        "dynamodb:UpdateItem",
+                                        "dynamodb:Scan",
+                                        "dynamodb:BatchWriteItem"
+                                    ],
+                                    "Resource": {
+                                        "Fn::GetAtt": [
+                                            "RolePolicyTable",
+                                            "Arn"
+                                        ]
+                                    }
+                                },
+                                {
+                                    "Effect": "Allow",
+                                    "Action": [
+                                        "s3:PutObject",
+                                        "s3:PutObject",
+                                        "s3:PutObjectAcl"
+                                    ],
+                                    "Resource": {
+                                        "Fn::Sub": "${PolicyBucket.Arn}/*"
+                                    }
+                                },
+                                {
+                                    "Effect": "Allow",
+                                    "Action": [
+                                        "sqs:ReceiveMessage",
+                                        "sqs:DeleteMessage",
+                                        "sqs:GetQueueAttributes",
+                                        "sqs:ChangeMessageVisibility",
+                                        "sqs:GetQueueUrl"
+                                    ],
+                                    "Resource": {
+                                        "Fn::GetAtt": [
+                                            "RoleQueue",
+                                            "Arn"
+                                        ]
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+        },
+        "RoleMonitorLambda": {
+            "Type": "AWS::Lambda::Function",
+            "Properties": {
+                "FunctionName": {
+                    "Fn::Sub": "${AWS::StackName}-Lambda"
+                },
+                "Runtime": "nodejs22.x",
+                "Handler": "index.handler",
+                "Role": {
+                    "Fn::GetAtt": [
+                        "LambdaExecutionRole",
+                        "Arn"
+                    ]
+                },
+                "Timeout": 60,
+                "Environment": {
+                    "Variables": {
+                        "TABLE_NAME": {
+                            "Ref": "RolePolicyTable"
+                        },
+                        "QUEUE_URL": {
+                            "Ref": "RoleQueue"
+                        },
+                        "BUCKET_NAME": {
+                            "Ref": "PolicyBucket"
+                        }
+                    }
+                },
+                "Code": {
+                    "ZipFile": "exports.handler=async()=>{console.log('Upload lambda.zip after stack creation');};"
+                }
+            }
+        },
+        "SQSTrigger": {
+            "Type": "AWS::Lambda::EventSourceMapping",
+            "Properties": {
+                "EventSourceArn": {
+                    "Fn::GetAtt": [
+                        "RoleQueue",
+                        "Arn"
+                    ]
+                },
+                "FunctionName": {
+                    "Ref": "RoleMonitorLambda"
+                },
+                "BatchSize": 1,
+                "Enabled": true
+            }
+        },
+        "EventBridgeToSQSRule": {
+            "Type": "AWS::Events::Rule",
+            "Properties": {
+                "Name": {
+                    "Fn::Sub": "${AWS::StackName}-Rule"
+                },
+                "EventPattern": {
+                    "source": [
+                        "aws.iam"
+                    ],
+                    "detail-type": [
+                        "AWS API Call via CloudTrail"
+                    ],
+                    "detail": {
+                        "eventName": [
+                            "AttachRolePolicy",
+                            "DeleteRolePolicy"
+                        ]
+                    }
+                },
+                "Targets": [
+                    {
+                        "Arn": {
+                            "Fn::GetAtt": [
+                                "RoleQueue",
+                                "Arn"
+                            ]
+                        },
+                        "Id": "SQSTarget"
+                    }
+                ]
+            }
+        },
+        "QueuePolicy": {
+            "Type": "AWS::SQS::QueuePolicy",
+            "Properties": {
+                "Queues": [
+                    {
+                        "Ref": "RoleQueue"
+                    }
+                ],
+                "PolicyDocument": {
+                    "Version": "2012-10-17",
+                    "Statement": [
+                        {
+                            "Effect": "Allow",
+                            "Principal": {
+                                "Service": "events.amazonaws.com"
+                            },
+                            "Action": "sqs:SendMessage",
+                            "Resource": {
+                                "Fn::GetAtt": [
+                                    "RoleQueue",
+                                    "Arn"
+                                ]
+                            },
+                            "Condition": {
+                                "ArnEquals": {
+                                    "aws:SourceArn": {
+                                        "Fn::GetAtt": [
+                                            "EventBridgeToSQSRule",
+                                            "Arn"
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        }
+    },
+    "Outputs": {
+        "QueueURL": {
+            "Value": {
+                "Ref": "RoleQueue"
+            }
+        },
+        "BucketName": {
+            "Value": {
+                "Ref": "PolicyBucket"
+            }
+        },
+        "TableName": {
+            "Value": {
+                "Ref": "RolePolicyTable"
+            }
+        }
+    }
+}
