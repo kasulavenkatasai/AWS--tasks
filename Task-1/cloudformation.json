@@ -1,0 +1,152 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Task 1 - IAM Roles to DynamoDB",
+
+  "Resources": {
+
+    "RolesTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "Task1Roles",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "RoleArn",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "RoleArn",
+            "KeyType": "HASH"
+          }
+        ]
+      }
+    },
+
+    "Task1LambdaRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "Task1LambdaRole",
+
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+
+        "ManagedPolicyArns": [
+          "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+        ],
+
+        "Policies": [
+          {
+            "PolicyName": "Task1IAMAndDynamoDBPolicy",
+
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+
+              "Statement": [
+
+                {
+                  "Sid": "ReadIAMRolesAndPolicies",
+                  "Effect": "Allow",
+                  "Action": [
+                    "iam:ListRoles",
+                    "iam:GetRole",
+                    "iam:ListAttachedRolePolicies",
+                    "iam:ListRolePolicies",
+                    "iam:GetRolePolicy"
+                  ],
+                  "Resource": "*"
+                },
+
+                {
+                  "Sid": "WriteToDynamoDB",
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:PutItem"
+                  ],
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "RolesTable",
+                      "Arn"
+                    ]
+                  }
+                }
+
+              ]
+            }
+          }
+        ]
+      }
+    },
+
+    "Task1Lambda": {
+      "Type": "AWS::Lambda::Function",
+
+      "Properties": {
+        "FunctionName": "Task1ListIAMRoles",
+        "Runtime": "nodejs22.x",
+        "Handler": "index.handler",
+
+        "Role": {
+          "Fn::GetAtt": [
+            "Task1LambdaRole",
+            "Arn"
+          ]
+        },
+
+        "Timeout": 60,
+        "MemorySize": 256,
+
+        "Environment": {
+          "Variables": {
+            "TABLE_NAME": {
+              "Ref": "RolesTable"
+            }
+          }
+        },
+
+        "Code": {
+          "S3Bucket": "task1-lambda-source-153058522259",
+          "S3Key": "task1-lambda.zip"
+        }
+      }
+    }
+  },
+
+  "Outputs": {
+
+    "DynamoDBTableName": {
+      "Description": "Task 1 DynamoDB table name",
+      "Value": {
+        "Ref": "RolesTable"
+      }
+    },
+
+    "LambdaFunctionName": {
+      "Description": "Task 1 Lambda function name",
+      "Value": {
+        "Ref": "Task1Lambda"
+      }
+    },
+
+    "LambdaRoleArn": {
+      "Description": "Task 1 Lambda execution role ARN",
+      "Value": {
+        "Fn::GetAtt": [
+          "Task1LambdaRole",
+          "Arn"
+        ]
+      }
+    }
+  }
+}
