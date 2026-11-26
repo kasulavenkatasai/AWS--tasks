@@ -6,16 +6,13 @@ Account A acts as the Provider account, where we host our backend application on
 
 We use a Network Load Balancer to expose the Provider application, a VPC Endpoint Service to make it available to another AWS account, and an Interface VPC Endpoint in the Consumer account to establish the connection.
 
-For this demonstration, we are using a Node.js application running on port 80. The final goal is to access this application from Account B without exposing the Provider EC2 instance to the public internet or connecting the entire VPC networks.
+ we are using a Node.js application running on port 80. The final goal is to access this application from Account B without exposing the Provider EC2 instance to the public internet or connecting the entire VPC networks.
 
 
 
 
 # **AWS PrivateLink Kit — Complete Console Implementation Guide**
 
-**Example AWS Region: US East (N. Virginia) —&#x20;**`us-east-1`
-
-This is the complete walkthrough in a clean, copyable format. You can select the text directly from this chat and paste it into Notepad.
 
 # **1. AWS ACCOUNT CONFIGURATION**
 
