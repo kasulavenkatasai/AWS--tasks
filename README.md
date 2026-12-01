@@ -1,751 +1,1453 @@
-Objective
 
-The objective of this implementation is to establish private connectivity between two separate AWS accounts using AWS PrivateLink.
+For this implementation, I used Docker to run AWS Emulator locally and AWS CLI to communicate with it.
 
-Account A acts as the Provider account, where we host our backend application on an EC2 instance. Account B acts as the Consumer account, which needs to access that application privately.
+1. **S3:** To verify that the emulator responds to AWS service API requests.
+2. **IAM:** To create an IAM execution role with a Lambda trust policy.
+3. **Lambda:** To create, deploy, and execute a Python Lambda function locally.
 
-We use a Network Load Balancer to expose the Provider application, a VPC Endpoint Service to make it available to another AWS account, and an Interface VPC Endpoint in the Consumer account to establish the connection.
+The main objective was to understand how AWS service APIs can be simulated locally, how the AWS CLI connects to the emulator, and how a Lambda function can be executed without using an actual AWS account.
 
- we are using a Node.js application running on port 80. The final goal is to access this application from Account B without exposing the Provider EC2 instance to the public internet or connecting the entire VPC networks.
+---
 
+## 2. Understanding the Architecture
 
+Before starting the implementation, it is important to understand how the different components communicate.
 
+The architecture of this POC is:
 
-# **AWS PrivateLink Kit — Complete Console Implementation Guide**
+```text
+Windows 11 Laptop
+       |
+       |
+   Docker Desktop
+       |
+       |
+ AWS Emulator Container
+       |
+       | HTTPS - Port 9297
+       |
+   AWS CLI
+       |
+       |
+ Supported AWS APIs
+       |
+       |-------------------|
+       |                   |
+      S3                  IAM
+                           |
+                           |
+                     Lambda Role
+                           |
+                           |
+                    Lambda Function
+                           |
+                           |
+                    Python Handler
+                           |
+                           |
+                    JSON Response
+```
+
+**How it works:**
 
+- Docker Desktop provides the environment to run the emulator.
+- AWS Emulator runs inside a Docker container.
+- The emulator exposes an HTTPS endpoint on port 9297.
+- AWS CLI sends requests to that endpoint.
+- The emulator processes supported AWS API requests.
+- We create an IAM role and Lambda function through the CLI.
+- Finally, we invoke the Lambda function and receive its execution response.
 
-# **1. AWS ACCOUNT CONFIGURATION**
+The important point is that the AWS CLI is still being used, but the requests are directed to the local emulator instead of the actual AWS cloud.
 
-Use the following example configuration throughout the implementation.
+---
 
-**Account A — Provider**
+## 3. Software and Prerequisites
 
-- AWS Account ID: `<ACCOUNT_A_ID>`
-- Example Account ID: `123456789012`
-- Region: `us-east-1`
-- Region name: US East (N. Virginia)
-- VPC: `<PROVIDER_VPC_ID>`
-- Private subnet: `<PROVIDER_SUBNET_ID>`
+I used my personal Windows 11 laptop because Docker installation was restricted on my company laptop.
 
-**Account B — Consumer**
+The tools used were:
 
-- AWS Account ID: `<ACCOUNT_B_ID>`
-- Example Account ID: `987654321098`
-- Region: `us-east-1`
-- Region name: US East (N. Virginia)
-- VPC: `<CONSUMER_VPC_ID>`
-- Private subnet: `<CONSUMER_SUBNET_ID>`
+| Software | Purpose |
+|---|---|
+| Windows 11 | Operating system |
+| Docker Desktop | Running containers |
+| WSL2 | Linux backend for Docker Desktop |
+| Python 3.11.9 | Python development |
+| AWS CLI 2.42.7 | Sending AWS service API requests |
+| PowerShell | Executing commands |
+| AWS Emulator | Simulating supported AWS APIs locally |
 
-The example account IDs are for illustration only. Replace them with the actual AWS account IDs.
+### Verify Docker installation
 
-**Important:**
+First, I checked the Docker version:
 
-- Both accounts must use the same AWS Region: `us-east-1`.
-- Both VPCs must already exist.
-- Both accounts must have suitable private subnets.
-- No NAT Gateway is required.
-- No VPC Peering is required.
-- Provider EC2 must not have a public IP.
+```powershell
+docker --version
+```
 
-# **2. OBJECTIVE**
+**Why do we run this?**
 
-Establish private connectivity between two separate AWS accounts using AWS PrivateLink.
+This command checks whether Docker is installed and available through the system PATH.
 
-**Account A — Provider**
+If Docker is installed correctly, it displays the installed version.
 
-- Hosts a Node.js application on an EC2 instance.
-- Uses an internal Network Load Balancer (NLB).
-- Creates a VPC Endpoint Service.
-- Authorizes Account B to connect to the service.
+Next, I checked Docker's environment:
 
-**Account B — Consumer**
+```powershell
+docker info
+```
 
-- Creates an Interface VPC Endpoint.
-- Connects to the Provider application through AWS PrivateLink.
-- Tests connectivity from a Consumer EC2 instance.
+**Why do we run this?**
 
-**Session Manager**
+This command displays information about the Docker client and server.
 
-- Provides secure terminal access to private EC2 instances.
-- Uses an IAM instance role.
-- Uses Systems Manager Interface VPC Endpoints.
-- Does not require SSH, public IP addresses, or a NAT Gateway.
+It helps verify whether the Docker engine is running and whether the CLI can communicate with it.
 
-**Expected output:**
+Then I tested Docker by running:
 
-```
-Hello from Account A - Provider EC2
+```powershell
+docker run hello-world
 ```
 
-# **3. CONFIGURE SESSION MANAGER IN BOTH ACCOUNTS**
+**Why do we run this?**
 
-Complete this configuration in Account A and Account B.
+This is a basic Docker connectivity test.
 
-Session Manager allows you to connect to private EC2 instances directly through the AWS Console.
+Docker downloads the `hello-world` image if it is not already available, creates a container, and executes it.
 
-We will use Systems Manager Interface Endpoints instead of a NAT Gateway.
+If the container runs successfully and prints the welcome message, it confirms that Docker can download images and run containers.
+
+---
+
+## 4. Creating the Project Directory
+
+I created a main project directory:
+
+```powershell
+New-Item -ItemType Directory -Force C:\aws-emulator-poc
+```
 
-## **Step 3.1 — Create IAM Role**
+**Why do we run this?**
 
-Console:
+This creates a dedicated location to store all the files related to the AWS Emulator POC.
 
-IAM → Roles → Create role
+The `New-Item` command creates a new filesystem item.
 
-1. Select AWS service.
-2. Select EC2 as the use case.
-3. Click Next.
+`-ItemType Directory` specifies that the item should be a folder.
 
-## **Step 3.2 — Attach IAM Policy**
+`-Force` prevents an error if the directory already exists.
 
-Search for:
+Then I moved into the project directory:
 
+```powershell
+cd C:\aws-emulator-poc
 ```
-AmazonSSMManagedInstanceCore
+
+**Why do we run this?**
+
+`cd` means change directory. It makes the project folder the current working directory so that subsequent relative file paths and Docker commands use the correct location.
+
+I created a separate folder for the Lambda project:
+
+```powershell
+New-Item -ItemType Directory -Force .\lambda-poc
 ```
+
+**Why do we keep a separate folder?**
 
-Select the policy and click Next.
+The Dockerfile and Lambda application files serve different purposes.
+
+- The main folder contains the Dockerfile used to build the emulator image.
+- The `lambda-poc` folder contains the Python handler, IAM trust policy, ZIP package, and test event.
+
+This keeps the emulator setup separate from the application being tested.
+
+### Project structure
+
+```text
+C:\aws-emulator-poc
+│
+├── Dockerfile
+│
+└── lambda-poc
+    ├── handler.py
+    ├── trust-policy.json
+    ├── function.zip
+    ├── event.json
+    └── response.json
+```
 
-This policy provides the permissions required for EC2 to communicate with Systems Manager.
+---
 
-## **Step 3.3 — Name the IAM Role**
+## 5. Creating the Dockerfile
 
-Enter:
+I created a file named `Dockerfile` inside:
 
+```text
+C:\aws-emulator-poc
 ```
-EC2-SSM-Role
+
+I opened Notepad using:
+
+```powershell
+notepad Dockerfile
 ```
 
-Click Create role.
+**Why do we use Notepad here?**
 
-Create this role in both accounts.
+A Dockerfile is a text file containing instructions that Docker reads during the image-building process.
 
-Verify:
+Commands such as `FROM`, `RUN`, `ENV`, and `ENTRYPOINT` are Dockerfile instructions. They are not PowerShell commands.
 
-IAM → Roles → EC2-SSM-Role
+Therefore, we write these instructions into a file and ask Docker to build an image from that file.
 
-Confirm that `AmazonSSMManagedInstanceCore` is attached.
+I added the following configuration:
 
-## **Step 3.4 — Create Systems Manager Interface Endpoints**
+```dockerfile
+FROM public.ecr.aws/amazonlinux/amazonlinux:2023-minimal
 
-Because we are not using a NAT Gateway, create Interface VPC Endpoints for Systems Manager.
+ADD https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/latest/aws-emulator-x86_64.rpm /tmp/aws-emulator.rpm
 
-Console:
+RUN rpm -i /tmp/aws-emulator.rpm && rm /tmp/aws-emulator.rpm \
+    && mkdir -p /home/emulator && chown 1000 /home/emulator
 
-VPC → Endpoints → Create endpoint
+USER 1000
 
-AWS Region:
+ENV HOME=/home/emulator EMULATOR_BIND_ADDRESS=0.0.0.0
 
+ENTRYPOINT ["aws-emulator"]
 ```
-us-east-1
+
+### Explanation of each Dockerfile instruction
+
+**1. FROM**
+
+```dockerfile
+FROM public.ecr.aws/amazonlinux/amazonlinux:2023-minimal
 ```
 
-Create the following endpoints:
+`FROM` specifies the base image.
 
-**Endpoint 1**
+Here, I used Amazon Linux 2023 Minimal, which provides the Linux environment required to install and run the emulator.
 
+Docker uses this image as the starting point for building our custom image.
+
+**2. ADD**
+
+```dockerfile
+ADD https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/latest/aws-emulator-x86_64.rpm /tmp/aws-emulator.rpm
 ```
-com.amazonaws.us-east-1.ssm
+
+`ADD` downloads the AWS Emulator RPM package from the specified location and places it inside the image at `/tmp/aws-emulator.rpm`.
+
+An RPM is a package format used by RPM-based Linux distributions.
+
+The `x86_64` package is intended for the AMD64 architecture used by my laptop.
+
+**3. RUN**
+
+```dockerfile
+RUN rpm -i /tmp/aws-emulator.rpm && rm /tmp/aws-emulator.rpm \
+    && mkdir -p /home/emulator && chown 1000 /home/emulator
 ```
+
+`RUN` executes commands during the Docker image build process.
+
+Here, it performs three operations:
+
+- `rpm -i` installs the AWS Emulator package.
+- `rm` removes the downloaded RPM file after installation.
+- `mkdir -p` creates the emulator's home directory.
+- `chown 1000` changes ownership of that directory to user ID 1000.
 
-**Endpoint 2**
+The `&&` operator ensures that the next operation runs only if the previous operation succeeds.
 
+**4. USER**
+
+```dockerfile
+USER 1000
 ```
-com.amazonaws.us-east-1.ssmmessages
+
+This specifies the user that runs subsequent container processes.
+
+The emulator runs as a non-root user rather than as the root user.
+
+**5. ENV**
+
+```dockerfile
+ENV HOME=/home/emulator EMULATOR_BIND_ADDRESS=0.0.0.0
 ```
 
-**Endpoint 3**
+`ENV` defines environment variables inside the container.
 
+- `HOME` specifies the emulator user's home directory.
+- `EMULATOR_BIND_ADDRESS` specifies the address on which the emulator listens inside the container.
+
+The `0.0.0.0` address allows the service to listen on the container's available network interfaces.
+
+**6. ENTRYPOINT**
+
+```dockerfile
+ENTRYPOINT ["aws-emulator"]
 ```
-com.amazonaws.us-east-1.ec2messages
+
+`ENTRYPOINT` defines the main executable that Docker runs when starting a container from this image.
+
+In our case, it starts the AWS Emulator application.
+
+I saved the file as `Dockerfile`.
+
+**Important:** Windows Notepad may save the file as `Dockerfile.txt`. I checked the extension and renamed it if necessary:
+
+```powershell
+Rename-Item "C:\aws-emulator-poc\Dockerfile.txt" "Dockerfile"
 ```
 
-For each endpoint:
+---
 
-1. Select AWS services.
-2. Search for the endpoint service.
-3. Select Interface endpoint.
-4. Select the relevant VPC.
-5. Select the private subnet.
-6. Enable Private DNS.
-7. Attach the Systems Manager endpoint security group.
-8. Click Create endpoint.
+## 6. Building the AWS Emulator Docker Image
 
-Repeat this configuration in both accounts.
+After creating the Dockerfile, I moved to the main project directory:
+
+```powershell
+cd C:\aws-emulator-poc
+```
 
-For Account A, select:
+Then I built the image:
 
+```powershell
+docker build -t aws-emulator .
 ```
-<PROVIDER_VPC_ID>
+
+### Why do we run this command?
+
+A Dockerfile contains instructions, but it is not itself a runnable container.
+
+We need to build a Docker image from those instructions.
+
+The `docker build` command reads the Dockerfile and executes its instructions to produce the image.
+
+### Understanding the parameters
+
+- `docker build` – starts the image-building process.
+- `-t aws-emulator` – assigns the image the name `aws-emulator`.
+- `.` – specifies the current directory as the build context.
+
+The build context is the directory Docker can access when processing the Dockerfile.
+
+During the build, Docker:
+
+1. Downloads the Amazon Linux 2023 Minimal base image.
+2. Downloads the AWS Emulator RPM package.
+3. Installs the emulator.
+4. Creates the emulator home directory.
+5. Configures the environment variables.
+6. Defines the emulator as the container's entry point.
+
+After the build completed, I verified the image:
+
+```powershell
+docker images
 ```
+
+This command lists locally available Docker images.
 
-For Account B, select:
+I confirmed that the following image was available:
 
+```text
+aws-emulator:latest
 ```
-<CONSUMER_VPC_ID>
+
+The image was approximately 668 MB in content size.
+
+**Important distinction:**
+
+- Dockerfile = instructions for building an image.
+- Docker image = packaged environment created from those instructions.
+- Docker container = running instance of that image.
+
+We do not need to rebuild the image every time we restart the emulator. We can reuse the existing image.
+
+---
+
+## 7. Creating the Emulator Configuration Directory
+
+Before starting the emulator, I created a local directory:
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.aws\emulator"
 ```
 
-## **Step 3.5 — Configure Systems Manager Security Group**
+### Why do we need this directory?
 
-Create a security group named:
+The emulator generates configuration files, credentials, and certificates.
 
+We need a location to store these files so they can be accessed from Windows.
+
+`$env:USERPROFILE` represents the current Windows user's profile directory.
+
+For example, it resolves to a path similar to:
+
+```text
+C:\Users\<username>
+```
+
+The resulting directory is:
+
+```text
+C:\Users\<username>\.aws\emulator
 ```
-SSM-Endpoint-SG
+
+The directory will be mounted into the Docker container in the next step.
+
+---
+
+## 8. Starting the AWS Emulator Container
+
+I started the emulator using:
+
+```powershell
+docker run --rm --memory=2g --memory-swap=2g -p "127.0.0.1:9297:9297" -v "$env:USERPROFILE\.aws\emulator:/home/emulator/.aws/emulator" aws-emulator -p 9297
 ```
+
+### Why do we run this command?
+
+Building the Docker image only prepares the emulator environment.
+
+To actually run the emulator, we need to create and start a container from that image.
+
+`docker run` creates and starts the container.
+
+### Understanding every parameter
+
+**1. `--rm`**
+
+Automatically removes the container when it stops.
+
+This avoids keeping stopped containers after each run.
+
+**2. `--memory=2g`**
 
-Configure the inbound rule:
+Limits the container's memory to 2 GB.
 
-| Type  | Protocol | Port | Source                           |
-| ----- | -------- | ---- | -------------------------------- |
-| HTTPS | TCP      | 443  | Corresponding EC2 security group |
+**3. `--memory-swap=2g`**
 
-Configure the EC2 security group to allow outbound TCP 443 to the SSM endpoint security group.
+Sets the memory-plus-swap limit to 2 GB.
 
-Ensure:
+**4. `-p "127.0.0.1:9297:9297"`**
 
-- VPC DNS support is enabled.
-- VPC DNS hostnames are enabled.
-- Private DNS is enabled on the Interface Endpoints.
-- SSM Agent is installed and running.
+Publishes the container's port 9297 to port 9297 on the Windows host.
 
-## **Step 3.6 — Attach IAM Role to EC2**
+The format is:
 
-During EC2 launch:
+```text
+HOST_IP:HOST_PORT:CONTAINER_PORT
+```
+
+Here:
+
+- Host IP: `127.0.0.1`
+- Host port: `9297`
+- Container port: `9297`
+
+Binding to `127.0.0.1` means the published endpoint is accessible through the local machine rather than being exposed on all host network interfaces.
+
+**5. `-v`**
 
-1. Open EC2 → Launch instances.
-2. Expand Advanced details.
-3. Find IAM instance profile.
-4. Select `EC2-SSM-Role`.
+```powershell
+-v "$env:USERPROFILE\.aws\emulator:/home/emulator/.aws/emulator"
+```
+
+This creates a volume mount.
 
-For an existing EC2 instance:
+The left side is the Windows directory, and the right side is the directory inside the container.
 
-EC2 → Instances → Select instance → Actions → Security → Modify IAM role.
+This allows emulator-generated files to be stored in the Windows directory.
 
-Select `EC2-SSM-Role` and save.
+**6. `aws-emulator`**
 
-## **Step 3.7 — Verify Session Manager**
+This identifies the Docker image from which the container is created.
 
-After launching the EC2 instance:
+**7. `-p 9297`**
 
-1. Open EC2 → Instances.
-2. Select the instance.
-3. Click Connect.
-4. Select Session Manager.
-5. Click Connect.
+This passes port 9297 as an argument to the emulator executable.
 
-Run:
+After running the command, I kept this PowerShell window open because it was displaying the emulator's startup logs.
 
+The emulator started and displayed the HTTPS endpoint:
+
+```text
+https://127.0.0.1:9297
 ```
-whoami
+
+It also displayed the health-check endpoint:
+
+```text
+https://127.0.0.1:9297/__admin/health
 ```
 
-Run:
+---
 
+## 9. Verifying the Emulator
+
+After starting the emulator, I opened another PowerShell window.
+
+We perform these checks to make sure the container is running correctly and that the local endpoint is accessible.
+
+### Check 1: Verify the certificate
+
+```powershell
+Test-Path "$env:USERPROFILE\.aws\emulator\9297\ca.pem"
 ```
-cat /etc/os-release
+
+**Why?**
+
+The emulator uses HTTPS, so the client needs to trust the emulator's certificate authority.
+
+This command checks whether the generated CA certificate file exists.
+
+The output was:
+
+```text
+True
 ```
+
+### Check 2: Verify the health endpoint
 
-If the terminal opens and commands execute, Session Manager is working.
+```powershell
+curl.exe --cacert "$env:USERPROFILE\.aws\emulator\9297\ca.pem" https://127.0.0.1:9297/__admin/health
+```
 
-Repeat this verification for Provider EC2 and Consumer EC2.
+**Why?**
 
-**Important:** No NAT Gateway is being used. Systems Manager connectivity is provided through Interface VPC Endpoints.
+This sends an HTTPS request to the emulator's health endpoint.
 
-# **4. ACCOUNT A — PROVIDER CONFIGURATION**
+The `--cacert` option tells curl to use the emulator's CA certificate when validating the HTTPS connection.
 
-AWS Account ID:
+The response was:
 
+```text
+ok
 ```
-<ACCOUNT_A_ID>
+
+This confirmed that the health endpoint was responding.
+
+### Check 3: Verify port connectivity
+
+```powershell
+Test-NetConnection 127.0.0.1 -Port 9297
 ```
+
+**Why?**
 
-AWS Region:
+This checks whether a TCP connection can be established to port 9297 on the local machine.
 
+The important result is:
+
+```text
+TcpTestSucceeded : True
 ```
-us-east-1
+
+This confirms that the local port is reachable.
+
+---
+
+## 10. Configuring AWS CLI to Connect to the Emulator
+
+Now that the emulator was running, I configured AWS CLI to send requests to its local endpoint.
+
+I used a second PowerShell window for the AWS CLI commands.
+
+First, I removed existing AWS credential and profile environment variables from that session:
+
+```powershell
+Remove-Item Env:AWS_ACCESS_KEY_ID, Env:AWS_SECRET_ACCESS_KEY, Env:AWS_SESSION_TOKEN, Env:AWS_PROFILE -ErrorAction SilentlyContinue
 ```
+
+### Why do we run this?
+
+The AWS CLI can use environment variables or profiles to determine which credentials to use.
 
-## **Step 4.1 — Create Network Load Balancer**
+I removed these variables to avoid accidentally using previously configured AWS credentials or profiles.
 
-Console:
+`-ErrorAction SilentlyContinue` prevents unnecessary error messages if those variables are not set.
 
-EC2 → Load Balancers → Create load balancer → Network Load Balancer
+Then I configured the emulator endpoint:
 
-Configure:
+```powershell
+$env:AWS_ENDPOINT_URL = "https://127.0.0.1:9297"
+```
 
-| Setting           | Value                    |
-| ----------------- | ------------------------ |
-| Name              | Provider-NLB             |
-| Scheme            | Internal                 |
-| IP address type   | IPv4                     |
-| VPC               | `<PROVIDER_VPC_ID>`      |
-| Subnets           | Provider private subnets |
-| Listener protocol | TCP                      |
-| Listener port     | 80                       |
+**Why?**
 
-Select an appropriate NLB security group during creation if required.
+This tells AWS CLI where to send its service requests.
 
-Important: An NLB created without a security group cannot have one attached later.
+Normally, AWS CLI sends requests to AWS service endpoints.
 
-Click Create load balancer.
+Here, we override the endpoint so requests go to our local emulator.
 
-Verify:
+I configured the emulator credentials file:
 
-- State: Active
-- Scheme: Internal
-- VPC: Provider VPC
-- Availability Zones: Correct Provider subnets selected
+```powershell
+$env:AWS_SHARED_CREDENTIALS_FILE = "$env:USERPROFILE\.aws\emulator\9297\emulator_credentials"
+```
 
-## **Step 4.2 — Create Provider EC2**
+**Why?**
 
-Console:
+The emulator generated its own credentials file.
 
-EC2 → Instances → Launch instances
+This environment variable tells AWS CLI to read credentials from that file instead of the default shared credentials file.
 
-Configure:
+I configured the AWS CLI configuration file:
 
-| Setting               | Value                        |
-| --------------------- | ---------------------------- |
-| Name                  | Provider-EC2                 |
-| AMI                   | Amazon Linux 2023            |
-| Instance type         | Suitable small test instance |
-| Region                | us-east-1                    |
-| VPC                   | `<PROVIDER_VPC_ID>`          |
-| Subnet                | `<PROVIDER_SUBNET_ID>`       |
-| Auto-assign public IP | Disabled                     |
-| Security group        | Provider-App-SG              |
-| IAM instance profile  | EC2-SSM-Role                 |
+```powershell
+$env:AWS_CONFIG_FILE = "$env:USERPROFILE\.aws\emulator\9297\config"
+```
 
-Launch the instance.
+**Why?**
 
-### **Configure Provider EC2 Security Group**
+This tells AWS CLI where to find the emulator's configuration settings.
 
-Create or select:
+I configured the CA certificate:
 
+```powershell
+$env:AWS_CA_BUNDLE = "$env:USERPROFILE\.aws\emulator\9297\ca.pem"
 ```
-Provider-App-SG
+
+**Why?**
+
+The emulator uses HTTPS with its own certificate authority.
+
+This tells AWS CLI which CA certificate to trust when establishing the HTTPS connection.
+
+I selected the AWS region:
+
+```powershell
+$env:AWS_REGION = "us-east-1"
+$env:AWS_DEFAULT_REGION = "us-east-1"
 ```
+
+**Why?**
+
+AWS CLI requires a region for many service requests.
 
-Configure:
+I selected `us-east-1` for this POC.
 
-| Direction | Protocol | Port | Source                      |
-| --------- | -------- | ---- | --------------------------- |
-| Inbound   | TCP      | 80   | NLB security group, if used |
+I also configured:
 
-Allow outbound TCP 443 to the Systems Manager endpoint security group.
+```powershell
+$env:AWS_EC2_METADATA_DISABLED = "true"
+$env:AWS_DISABLE_HOST_PREFIX_INJECTION = "true"
+```
+
+**Why?**
 
-Also ensure the NLB can reach the Provider EC2 application and health-check port.
+- `AWS_EC2_METADATA_DISABLED` prevents the AWS CLI from attempting to retrieve credentials through EC2 instance metadata.
+- `AWS_DISABLE_HOST_PREFIX_INJECTION` disables automatic host-prefix injection in service endpoint handling.
 
-### **Connect Using Session Manager**
+These settings help keep the CLI communication aligned with our local emulator endpoint.
 
-1. Open EC2 → Instances.
-2. Select Provider-EC2.
-3. Click Connect.
-4. Select Session Manager.
-5. Click Connect.
+**Important:** These environment variables apply only to the current PowerShell session. If I open another PowerShell window, I need to configure them again.
 
-### **Install Node.js**
+---
 
-Run:
+## 11. Verifying the AWS CLI Connection
 
+Before creating any resources, I checked the identity returned by the emulator:
+
+```powershell
+aws sts get-caller-identity
 ```
-sudo dnf install -y nodejs
+
+### Why do we run this command?
+
+`get-caller-identity` is an AWS STS operation.
+
+It returns information about the identity associated with the current credentials, including:
+
+- User ID
+- AWS account ID
+- ARN
+
+This is an important verification step because we need to confirm that AWS CLI is communicating with the emulator rather than the actual AWS cloud.
+
+The response was:
+
+```json
+{
+  "UserId": "AIDAH5I7GEMO7ADXNFAZU",
+  "Account": "000000000000",
+  "Arn": "arn:aws:iam::000000000000:user/emulator"
+}
 ```
 
-Verify:
+The account ID:
 
+```text
+000000000000
 ```
-node --version
-npm --version
+
+confirmed that the request was being handled by the emulator.
+
+I checked this before creating resources to avoid accidentally sending commands to my real AWS account.
+
+---
+
+## 12. Testing the S3 API
+
+After verifying the CLI connection, I tested the S3 API:
+
+```powershell
+aws s3api list-buckets
 ```
+
+### Why do we run this command?
+
+`list-buckets` is an S3 API operation.
+
+It asks the service to return the buckets available to the current identity.
+
+In our case, the emulator returned an empty bucket list.
+
+This was expected because I had not created any buckets.
+
+The purpose of this step was not to create an S3 resource. It was to verify that the AWS CLI could send an S3 API request to the emulator and receive a valid response.
+
+This provided a basic service API connectivity test before moving to IAM and Lambda.
+
+---
+
+## 13. Creating the Lambda Project Files
+
+After verifying the emulator and S3 API, I moved into the Lambda project directory:
 
-**Important — No NAT Gateway:**
+```powershell
+cd C:\aws-emulator-poc\lambda-poc
+```
 
-The Systems Manager endpoints provide access to Systems Manager, not general internet access.
+### Why do we use this folder?
 
-Therefore, the Node.js installation command requires an accessible package repository.
+The Lambda application files are separate from the Dockerfile.
 
-For this no-NAT implementation, use one of the following:
+Keeping them in a dedicated folder makes it easier to manage the application code, trust policy, deployment ZIP, and test event.
 
-- An approved internal package repository.
-- An Amazon Linux AMI with Node.js already installed.
-- Installation artifacts stored in S3, with a suitable S3 VPC endpoint and required permissions.
+I created the Python handler file:
 
-Do not assume that SSM endpoints provide access to external package repositories.
+```powershell
+notepad handler.py
+```
 
-### **Create Node.js Application**
+I added this code:
 
-Run:
+```python
+def lambda_handler(event, context):
+    name = event.get('name', 'Sai')
 
+    return {
+        'message': f'Hello, {name}! Your first Lambda is running in AWS Emulator.'
+    }
 ```
-mkdir -p ~/provider-app
-cd ~/provider-app
-nano server.js
+
+I saved it as:
+
+```text
+handler.py
 ```
+
+### Understanding the Python handler
 
-Paste:
+**1. Function definition**
 
+```python
+def lambda_handler(event, context):
 ```
-const http = require("http");
+
+This defines the Lambda handler function.
+
+AWS Lambda calls this function when the Lambda is invoked.
+
+It accepts two parameters:
+
+- `event` – contains the input data passed to the Lambda function.
+- `context` – contains runtime information about the invocation.
+
+**2. Reading the input**
 
-http.createServer((req, res) => {
-    res.end("Hello from Account A - Provider EC2");
-}).listen(80, "0.0.0.0");
+```python
+name = event.get('name', 'Sai')
 ```
 
-Save the file.
+This reads the `name` value from the event.
 
-Start the application:
+If the event contains a name, that value is used.
 
+If the event does not contain a name, the default value `Sai` is used.
+
+**3. Returning the response**
+
+```python
+return {
+    'message': f'Hello, {name}! Your first Lambda is running in AWS Emulator.'
+}
 ```
-sudo node server.js
+
+This returns a Python dictionary containing the response message.
+
+The Lambda runtime serializes the returned value into the response format.
+
+---
+
+## 14. Creating the Lambda ZIP Package
+
+The Lambda function code needs to be packaged into a ZIP file before we can upload it through the AWS CLI.
+
+I executed:
+
+```powershell
+Compress-Archive -Path .\handler.py -DestinationPath .\function.zip
 ```
+
+### Why do we run this command?
 
-Test locally:
+Lambda deployment through `create-function` uses a deployment package.
 
+For this POC, the deployment package is a ZIP archive containing the Python handler.
+
+Explanation:
+
+- `Compress-Archive` creates a ZIP archive.
+- `-Path .\handler.py` identifies the source file.
+- `-DestinationPath .\function.zip` specifies the output package.
+
+After executing the command, the folder contains:
+
+```text
+handler.py
+function.zip
 ```
-curl http://localhost
+
+The ZIP file is what we pass to the Lambda creation command.
+
+---
+
+## 15. Creating the IAM Trust Policy
+
+Before creating the Lambda function, we need an IAM execution role.
+
+Lambda needs permission to assume an execution role when it runs.
+
+To define this trust relationship, I created a JSON file:
+
+```powershell
+notepad trust-policy.json
 ```
 
-Expected response:
+I added:
 
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "lambda.amazonaws.com"
+      },
+      "Action": "sts:AssumeRole"
+    }
+  ]
+}
 ```
-Hello from Account A - Provider EC2
+
+I saved it as:
+
+```text
+trust-policy.json
 ```
 
-Keep the application running during testing.
+### Understanding the trust policy
 
-## **Step 4.3 — Create Target Group**
+This JSON document defines who is allowed to assume the IAM role.
 
-Console:
+**1. Version**
+
+```json
+"Version": "2012-10-17"
+```
 
-EC2 → Target Groups → Create target group
+Specifies the IAM policy language version.
 
-Configure:
+**2. Effect**
 
-| Setting               | Value               |
-| --------------------- | ------------------- |
-| Target type           | Instances           |
-| Name                  | Provider-TG         |
-| Protocol              | TCP                 |
-| Port                  | 80                  |
-| VPC                   | `<PROVIDER_VPC_ID>` |
-| Health check protocol | TCP                 |
-| Health check port     | Traffic port        |
+```json
+"Effect": "Allow"
+```
 
-Click Next.
+Specifies that the action is allowed.
 
-Under Register targets:
+**3. Principal**
 
-1. Select Provider-EC2.
-2. Enter port 80.
-3. Click Include as pending below.
-4. Click Create target group.
+```json
+"Principal": {
+  "Service": "lambda.amazonaws.com"
+}
+```
 
-Verify:
+Identifies the trusted AWS service.
 
-EC2 → Target Groups → Provider-TG → Targets
+Here, the Lambda service is the principal that is allowed to assume the role.
 
-Wait until the EC2 target becomes:
+**4. Action**
 
+```json
+"Action": "sts:AssumeRole"
 ```
-Healthy
+
+This allows the Lambda service to assume the IAM role through AWS Security Token Service.
+
+### Why is this necessary?
+
+Creating a Lambda function requires an execution role ARN.
+
+The role must have a trust relationship that allows Lambda to assume it.
+
+Without the correct trust relationship, Lambda would not be able to assume the role for execution.
+
+**Important distinction:** A trust policy controls who can assume a role. It does not automatically grant access to S3, DynamoDB, or other AWS services. Those permissions are configured separately through permission policies.
+
+For this basic handler, I did not need to access other AWS services.
+
+---
+
+## 16. Creating the IAM Execution Role
+
+After creating the trust policy, I created the IAM role using:
+
+```powershell
+aws iam create-role --role-name lambda-basic-execution-role --assume-role-policy-document file://trust-policy.json
 ```
+
+### Why do we run this command?
+
+The trust policy is only a JSON document on the local machine.
 
-If the target is unhealthy, check:
+We need to submit it to IAM so that the emulator can create an IAM role using that trust relationship.
 
-- Node.js application is running.
-- Application listens on port 80.
-- Security group rules allow NLB traffic.
-- Health-check configuration is correct.
+This command creates the role in the emulator.
 
-## **Step 4.4 — Attach Target Group to NLB**
+### Understanding the command
 
-Console:
+**1. `aws iam create-role`**
 
-EC2 → Load Balancers → Provider-NLB → Listeners and rules
+Calls the IAM CreateRole API operation.
 
-Select the TCP 80 listener.
+**2. `--role-name lambda-basic-execution-role`**
 
-Edit the default action.
+Specifies the name of the role we want to create.
 
-Configure:
+**3. `--assume-role-policy-document`**
 
-| Setting      | Value                    |
-| ------------ | ------------------------ |
-| Protocol     | TCP                      |
-| Port         | 80                       |
-| Action       | Forward to target groups |
-| Target Group | Provider-TG              |
+Specifies the trust policy that determines which principal can assume the role.
 
-If the listener does not exist, add a TCP listener on port 80 and configure the forwarding action.
+**4. `file://trust-policy.json`**
 
-Save the changes.
+Tells AWS CLI to read the policy document from the local file.
 
-Verify:
+The `file://` prefix is important because it identifies the value as a file path rather than inline JSON.
 
+The emulator returned the role details, including:
+
+```text
+arn:aws:iam::000000000000:role/lambda-basic-execution-role
 ```
-TCP : 80 → Provider-TG
+
+This is the IAM role ARN.
+
+### What is an ARN?
+
+ARN stands for Amazon Resource Name.
+
+It uniquely identifies an AWS resource.
+
+The role ARN contains:
+
+- `arn` – identifies the ARN format.
+- `aws` – AWS partition.
+- `iam` – AWS service.
+- `000000000000` – emulator account ID.
+- `role/lambda-basic-execution-role` – role resource path and name.
+
+We use this ARN when creating the Lambda function.
+
+---
+
+## 17. Creating the Lambda Function
+
+After creating the IAM execution role and ZIP package, I created the Lambda function:
+
+```powershell
+aws lambda create-function --function-name hello-local-lambda --runtime python3.12 --handler handler.lambda_handler --role arn:aws:iam::000000000000:role/lambda-basic-execution-role --zip-file fileb://function.zip --timeout 10 --memory-size 128
 ```
 
-Ensure the Provider EC2 security group allows the NLB-to-target traffic and health checks.
+### Why do we run this command?
 
-## **Step 4.5 — Create VPC Endpoint Service**
+This command submits the Lambda deployment package and configuration to the emulator.
 
-Console:
+It tells the Lambda service:
 
-VPC → Endpoint services → Create endpoint service
+- Which function to create.
+- Which runtime to use.
+- Which handler to execute.
+- Which IAM role to associate with the function.
+- Which ZIP package contains the code.
+- How much memory and execution time to allocate.
 
-Configure:
+### Explanation of each parameter
+
+**1. Function name**
+
+```powershell
+--function-name hello-local-lambda
+```
 
-| Setting             | Value                 |
-| ------------------- | --------------------- |
-| Load balancer type  | Network Load Balancer |
-| Load balancer       | Provider-NLB          |
-| Acceptance required | Enable                |
+Defines the Lambda function's name.
 
-Click Create.
+**2. Runtime**
 
-Open the newly created Endpoint Service.
+```powershell
+--runtime python3.12
+```
 
-Verify that Provider-NLB is associated.
+Specifies the Python runtime expected by the function.
 
-Copy the generated Service Name.
+The emulator must support the selected runtime.
 
-Example:
+**3. Handler**
 
+```powershell
+--handler handler.lambda_handler
 ```
-com.amazonaws.vpce.us-east-1.vpce-svc-xxxxxxxxxxxxxxxxx
+
+Identifies the handler.
+
+The format is:
+
+```text
+filename.function_name
 ```
+
+Here:
 
-Save this value as:
+- `handler` refers to `handler.py`.
+- `lambda_handler` refers to the function inside that file.
 
+**4. Role**
+
+```powershell
+--role arn:aws:iam::000000000000:role/lambda-basic-execution-role
 ```
-<PROVIDER_SERVICE_NAME>
+
+Associates the previously created IAM execution role with the Lambda function.
+
+This is why we created the IAM role first.
+
+**5. ZIP package**
+
+```powershell
+--zip-file fileb://function.zip
 ```
 
-Use the actual Service Name generated by AWS.
+Uploads the deployment package.
 
-Purpose:
+The `fileb://` prefix tells AWS CLI to read the file as binary data.
 
-The Endpoint Service exposes the application behind the NLB to authorized Consumer accounts.
+**6. Timeout**
 
-## **Step 4.6 — Authorize Account B**
+```powershell
+--timeout 10
+```
+
+Sets the maximum execution time to 10 seconds.
 
-Console:
+**7. Memory**
 
-VPC → Endpoint services → Select Provider service → Allowed principals
+```powershell
+--memory-size 128
+```
 
-Click Allow principals.
+Configures 128 MB of memory for the Lambda function.
 
-Enter:
+After executing the command, the emulator returned the Lambda function details.
 
+The function ARN was:
+
+```text
+arn:aws:lambda:us-east-1:000000000000:function:hello-local-lambda
 ```
-arn:aws:iam::<ACCOUNT_B_ID>:root
+
+The function initially showed a Pending state while it was being prepared.
+
+---
+
+## 18. Creating the Lambda Test Event
+
+Next, I created a JSON event file:
+
+```powershell
+'{"name":"Sai"}' | Set-Content -Path .\event.json -Encoding ascii
 ```
+
+### Why do we need this file?
 
-Example using the sample Account B ID:
+A Lambda function receives input through an event.
 
+We need to provide test data to verify that our handler reads the input and produces the expected response.
+
+The command creates a file named `event.json`.
+
+The event contents are:
+
+```json
+{
+  "name": "Sai"
+}
 ```
-arn:aws:iam::987654321098:root
+
+The `Set-Content` command writes the specified text into the file.
+
+I used ASCII encoding to avoid introducing a UTF-8 BOM into this simple JSON input file.
+
+---
+
+## 19. Invoking the Lambda Function
+
+After creating the function and test event, I invoked the Lambda function:
+
+```powershell
+aws lambda invoke --function-name hello-local-lambda --cli-binary-format raw-in-base64-out --payload fileb://event.json response.json
 ```
+
+### Why do we run this command?
 
-Click Allow principals.
+Creating a Lambda function only deploys the function configuration and code.
 
-Verify that Account B appears in the Allowed Principals list.
+It does not prove that the handler can execute correctly.
 
-Keep the generated Service Name ready for Account B.
+To test the actual function, we need to invoke it.
 
-# **5. ACCOUNT B — CONSUMER CONFIGURATION**
+This command sends an invocation request to the Lambda API through the emulator.
 
-AWS Account ID:
+### Understanding the parameters
 
+**1. Function name**
+
+```powershell
+--function-name hello-local-lambda
 ```
-<ACCOUNT_B_ID>
+
+Identifies which Lambda function should execute.
+
+**2. CLI binary format**
+
+```powershell
+--cli-binary-format raw-in-base64-out
 ```
+
+Specifies how AWS CLI handles the payload value.
 
-AWS Region:
+This is useful when passing raw JSON payloads through the CLI.
 
+**3. Payload**
+
+```powershell
+--payload fileb://event.json
 ```
-us-east-1
+
+Reads the input event from the JSON file and passes it to the function.
+
+**4. Response file**
+
+```powershell
+response.json
 ```
+
+Specifies where AWS CLI should save the function's returned response.
 
-## **Step 5.1 — Create Consumer EC2**
+The CLI returned invocation metadata, including the status code and executed version.
 
-Console:
+---
 
-EC2 → Instances → Launch instances
+## 20. Fixing the Python BOM Issue
 
-Configure:
+During the first invocation, I encountered a Python file encoding issue.
 
-| Setting               | Value                        |
-| --------------------- | ---------------------------- |
-| Name                  | Consumer-EC2                 |
-| AMI                   | Amazon Linux 2023            |
-| Instance type         | Suitable small test instance |
-| Region                | us-east-1                    |
-| VPC                   | `<CONSUMER_VPC_ID>`          |
-| Subnet                | `<CONSUMER_SUBNET_ID>`       |
-| Auto-assign public IP | Disabled                     |
-| Security group        | Consumer-EC2-SG              |
-| IAM instance profile  | EC2-SSM-Role                 |
+The error indicated that the handler file contained a Unicode BOM character (`U+FEFF`).
 
-Launch the instance.
+### What is a BOM?
 
-Ensure that Account B already has:
+BOM stands for Byte Order Mark.
 
-- IAM role `EC2-SSM-Role`.
-- `AmazonSSMManagedInstanceCore` attached.
-- Systems Manager Interface Endpoints configured.
+Some text editors save UTF-8 files with a BOM at the beginning of the file.
 
-### **Connect Using Session Manager**
+In this case, the extra character caused an issue when the Python runtime tried to interpret the handler source.
 
-1. Open EC2 → Instances.
-2. Select Consumer-EC2.
-3. Click Connect.
-4. Select Session Manager.
-5. Click Connect.
+### How did I fix it?
 
-Verify:
+I rewrote the handler using UTF-8 encoding without a BOM:
 
+```powershell
+[System.IO.File]::WriteAllText("$PWD\handler.py", "def lambda_handler(event, context):`n    name = event.get('name', 'Sai')`n    return {'message': f'Hello, {name}! Your first Lambda is running in AWS Emulator.'}`n", [System.Text.UTF8Encoding]::new($false))
 ```
-whoami
+
+### Understanding this command
+
+- `[System.IO.File]::WriteAllText` writes text into a file.
+- `$PWD` represents the current working directory.
+- `handler.py` identifies the file to update.
+- The string contains the Python handler code.
+- `` `n `` represents a newline in PowerShell.
+- `[System.Text.UTF8Encoding]::new($false)` creates UTF-8 encoding without a BOM.
+
+The command rewrites the file with the required encoding.
+
+### Recreating the ZIP package
+
+Because the Python handler changed, the old ZIP package was no longer up to date.
+
+I removed the old ZIP and created a new one:
+
+```powershell
+Remove-Item .\function.zip -ErrorAction SilentlyContinue; Compress-Archive -Path .\handler.py -DestinationPath .\function.zip
 ```
 
-Keep the Consumer EC2 instance available for the final test.
+**Why?**
 
-### **Configure Consumer EC2 Security Group**
+The ZIP package contains a copy of the handler file.
 
-Ensure `Consumer-EC2-SG` allows outbound TCP port 80 to the Interface Endpoint security group.
+Changing `handler.py` does not automatically update the existing ZIP.
 
-## **Step 5.2 — Create Interface VPC Endpoint**
+Therefore, we must package the updated file again.
 
-Console:
+### Updating the Lambda function code
+
+I uploaded the new package:
+
+```powershell
+aws lambda update-function-code --function-name hello-local-lambda --zip-file fileb://function.zip
+```
 
-VPC → Endpoints → Create endpoint
+**Why?**
 
-Configure:
+The `update-function-code` operation replaces the deployed function code with the contents of the new ZIP package.
 
-| Setting          | Value                      |
-| ---------------- | -------------------------- |
-| Name             | Consumer-Endpoint          |
-| Service category | Other endpoint services    |
-| Service Name     | `<PROVIDER_SERVICE_NAME>`  |
-| Region           | us-east-1                  |
-| VPC              | `<CONSUMER_VPC_ID>`        |
-| Subnets          | Consumer private subnet(s) |
-| IP address type  | IPv4                       |
-| Security group   | Consumer-Endpoint-SG       |
+This ensures the Lambda function uses the corrected handler.
 
-Paste the exact Service Name copied from Account A.
+### Invoking the function again
 
-Click Verify service.
+```powershell
+aws lambda invoke --function-name hello-local-lambda --cli-binary-format raw-in-base64-out --payload fileb://event.json response.json
+```
 
-After successful verification, create the endpoint.
+I checked the response:
 
-### **Configure Consumer Endpoint Security Group**
+```powershell
+Get-Content .\response.json
+```
 
-Create or select:
+The successful output was:
 
+```json
+{
+  "message": "Hello, Sai! Your first Lambda is running in AWS Emulator."
+}
 ```
-Consumer-Endpoint-SG
+
+The invocation returned:
+
+```text
+StatusCode: 200
+ExecutedVersion: "$LATEST"
 ```
+
+This confirmed that the function executed successfully.
 
-Configure:
+---
 
-| Direction | Protocol | Port | Source                      |
-| --------- | -------- | ---- | --------------------------- |
-| Inbound   | TCP      | 80   | Consumer EC2 security group |
+## 21. Verifying the Created Resources
 
-Ensure Consumer EC2 security group permits outbound TCP 80 to this endpoint security group.
+After successfully invoking the Lambda function, I verified the IAM and Lambda resources using the AWS CLI.
 
-Verify:
+### Verify the IAM role
 
-VPC → Endpoints → Consumer-Endpoint
+```powershell
+aws iam get-role --role-name lambda-basic-execution-role
+```
+
+**Why?**
 
-The status may initially show:
+This retrieves the details of the IAM role.
 
+It helps verify that the role exists and allows us to inspect its trust relationship.
+
+### List IAM roles
+
+```powershell
+aws iam list-roles
 ```
-Pending acceptance
+
+**Why?**
+
+This lists the IAM roles available in the emulator.
+
+It is useful when we want to inspect the roles created during the POC.
+
+### List Lambda functions
+
+```powershell
+aws lambda list-functions
 ```
 
-This is expected because manual acceptance is enabled on the Provider service.
+**Why?**
 
-## **Step 5.3 — Accept Endpoint Connection**
+This returns the Lambda functions available in the emulator.
 
-Switch back to Account A.
+We can confirm that `hello-local-lambda` appears in the response.
 
-Account ID:
+### Retrieve the Lambda function
 
+```powershell
+aws lambda get-function --function-name hello-local-lambda
 ```
-<ACCOUNT_A_ID>
+
+**Why?**
+
+This retrieves the function details, including its configuration and deployment information.
+
+### Retrieve Lambda configuration
+
+```powershell
+aws lambda get-function-configuration --function-name hello-local-lambda
 ```
+
+**Why?**
+
+This provides the function configuration, including the runtime, handler, role, timeout, and memory settings.
+
+These verification commands help confirm that the resources were created correctly.
+
+---
+
+## 22. Troubleshooting and Issues Faced
+
+### Issue 1: Docker was not recognized
+
+Initially, Docker was not installed on the company laptop, and I did not have permission to install it.
 
-Console:
+I moved the POC to my personal laptop, installed Docker Desktop, and verified the installation.
 
-VPC → Endpoint services → Select Provider service → Endpoint connections
+### Issue 2: Dockerfile instructions were entered into PowerShell
 
-1. Find the pending request from Account B.
-2. Select the request.
-3. Choose Actions.
-4. Select Accept endpoint connection request.
-5. Confirm the action.
+I initially pasted Dockerfile instructions directly into PowerShell.
 
-Switch back to Account B.
+PowerShell did not recognize `FROM`, `RUN`, `ENV`, and `ENTRYPOINT` because they are Dockerfile instructions.
 
-Open:
+I corrected this by creating a separate file named `Dockerfile` using Notepad.
 
-VPC → Endpoints → Consumer-Endpoint
+### Issue 3: Dockerfile saved with `.txt` extension
 
-Refresh the page.
+Windows Notepad saved the file as `Dockerfile.txt`.
 
-Verify that the endpoint status becomes:
+I renamed it to `Dockerfile` and verified the filename before building the image.
 
+### Issue 4: Docker image existed, but Lambda folder was empty
+
+The Docker image and Lambda project files are separate.
+
+The Docker image is built from the Dockerfile in:
+
+```text
+C:\aws-emulator-poc
 ```
-Available
+
+The Lambda files are stored separately in:
+
+```text
+C:\aws-emulator-poc\lambda-poc
 ```
 
-# **6. TEST PRIVATELINK CONNECTIVITY**
+Having the Docker image does not automatically create the Python handler or IAM trust policy.
 
-## **Step 6.1 — Copy Endpoint DNS Name**
+I created those files separately.
 
-In Account B:
+### Issue 5: Emulator endpoint connection refused
 
-1. Open VPC → Endpoints.
-2. Select Consumer-Endpoint.
-3. Open endpoint details.
-4. Find the DNS names section.
-5. Copy one of the AWS-generated endpoint DNS names.
+I checked whether the emulator container was running:
 
-Save the actual value as:
+```powershell
+docker ps
+```
+
+I verified that the port mapping appeared similar to:
 
+```text
+127.0.0.1:9297->9297/tcp
 ```
-<ENDPOINT_DNS_NAME>
+
+I also checked the local port:
+
+```powershell
+Test-NetConnection 127.0.0.1 -Port 9297
 ```
+
+This helped identify whether the emulator endpoint was accessible.
 
-Do not construct or guess this DNS name.
+### Issue 6: AWS CLI credentials not found
 
-## **Step 6.2 — Connect to Consumer EC2**
+When I opened a new PowerShell window, the previously configured environment variables were unavailable.
 
-1. Open EC2 → Instances.
-2. Select Consumer-EC2.
-3. Click Connect.
-4. Select Session Manager.
-5. Click Connect.
+I resolved this by configuring the emulator endpoint, credentials file, CA certificate, and region again in the new session.
 
-## **Step 6.3 — Run curl Command**
+### Issue 7: Python BOM error
 
-Run:
+The first Lambda invocation encountered a Unicode BOM issue.
 
+I rewrote the handler using UTF-8 without BOM, recreated the ZIP package, updated the Lambda code, and invoked the function again.
+
+The second invocation completed successfully.
+
+---
+
+## 23. Restarting the AWS Emulator
+
+It is important to understand the difference between a Docker image and a Docker container.
+
+- An image is the packaged environment.
+- A container is a running instance of that image.
+
+To check running containers:
+
+```powershell
+docker ps
 ```
-curl http://<ENDPOINT_DNS_NAME>
+
+To check all containers:
+
+```powershell
+docker ps -a
 ```
 
-Replace the placeholder with the actual endpoint DNS name.
+To stop a running container:
 
-Expected response:
+```powershell
+docker stop <container-id>
+```
 
+Because I used `--rm`, Docker automatically removes the container after it stops.
 
-Hello from Account A - Provider EC2
+To start the emulator again, I use:
 
+```powershell
+docker run --rm --memory=2g --memory-swap=2g -p "127.0.0.1:9297:9297" -v "$env:USERPROFILE\.aws\emulator:/home/emulator/.aws/emulator" aws-emulator -p 9297
+```
 
-This confirms that Account B can reach the application running on Provider EC2 through AWS PrivateLink.
