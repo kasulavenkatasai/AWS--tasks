@@ -5,7 +5,7 @@
 ```
 docker run --rm --memory=2g --memory-swap=2g -p "127.0.0.1:9297:9297" -v "$env:USERPROFILE\.aws\emulator:/home/emulator/.aws/emulator" aws-emulator -p 9297
 ```
-"When I start the AWS Emulator in Docker, it creates its own credentials and certificate files. I use Docker volume mapping to access those files from my Windows machine. Then I configure AWS CLI to use those credentials and certificates so it can securely connect to the local emulator instead of my actual AWS account."
+
 The `-p` option maps port 9297 on my Windows machine to port 9297 inside the Docker container.
 
 ### **configured AWS CLI to connect to the emulator**
@@ -17,7 +17,7 @@ $env:AWS_ENDPOINT_URL = "https://127.0.0.1:9297"
 ```
 
 This tells AWS CLI to send its AWS service requests to the local emulator instead of actual AWS endpoints.
-
+"When I start the AWS Emulator in Docker, it creates its own credentials and certificate files. I use Docker volume mapping to access those files from my Windows machine. Then I configure AWS CLI to use those credentials and certificates so it can securely connect to the local emulator instead of my actual AWS account."
 I also configured:
 
 - Emulator-generated credentials for authentication.
