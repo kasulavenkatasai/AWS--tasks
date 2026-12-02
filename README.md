@@ -1,4 +1,4 @@
-Here is the answer to Mani's question: **How did you connect the Lambda function to the AWS Emulator running inside Docker?**
+
 
 ### **1. First, I started the AWS Emulator container**
 
