@@ -17,7 +17,7 @@ $env:AWS_ENDPOINT_URL = "https://127.0.0.1:9297"
 ```
 
 This tells AWS CLI to send its AWS service requests to the local emulator instead of actual AWS endpoints.
-"When I start the AWS Emulator in Docker, it creates its own credentials and certificate files. I use Docker volume mapping to access those files from my Windows machine. Then I configure AWS CLI to use those credentials and certificates so it can securely connect to the local emulator instead of my actual AWS account."
+"When the AWS Emulator starts inside Docker, it generates its local credentials, configuration and CA certificate. I used Docker volume mapping to make the emulator's configuration directory accessible from my Windows machine. Then I configured AWS CLI to read the emulator-generated credentials and CA certificate from that local directory. This allows AWS CLI to authenticate its requests and establish an HTTPS connection with the emulator instead of using my actual AWS account credentials."
 I also configured:
 
 - Emulator-generated credentials for authentication.
