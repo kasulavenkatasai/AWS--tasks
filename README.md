@@ -1,3 +1,64 @@
+Here is the answer to Mani's question: **How did you connect the Lambda function to the AWS Emulator running inside Docker?**
+
+### **1. First, I started the AWS Emulator container**
+
+```
+docker run --rm --memory=2g --memory-swap=2g -p "127.0.0.1:9297:9297" -v "$env:USERPROFILE\.aws\emulator:/home/emulator/.aws/emulator" aws-emulator -p 9297
+```
+
+The `-p` option maps port 9297 on my Windows machine to port 9297 inside the Docker container.
+
+### **configured AWS CLI to connect to the emulator**
+
+The most important command was:
+
+```
+$env:AWS_ENDPOINT_URL = "https://127.0.0.1:9297"
+```
+
+This tells AWS CLI to send its AWS service requests to the local emulator instead of actual AWS endpoints.
+
+I also configured:
+
+- Emulator-generated credentials for authentication.
+- CA certificate for HTTPS verification.
+- AWS region as `us-east-1`.
+- AWS CLI configuration file.
+
+### **3. I verified the connection**
+
+```
+aws sts get-caller-identity
+```
+
+The response showed:
+
+```
+{
+  "Account": "000000000000",
+  "Arn": "arn:aws:iam::000000000000:user/emulator"
+}
+```
+
+This confirmed that AWS CLI was communicating with the emulator.
+
+### **4. Then, I created the Lambda function**
+
+```
+aws lambda create-function --function-name hello-local-lambda --runtime python3.12 --handler handler.lambda_handler --role arn:aws:iam::000000000000:role/lambda-basic-execution-role --zip-file fileb://function.zip --timeout 10 --memory-size 128
+```
+
+This uploaded my `function.zip` package and registered the Lambda function inside the emulator.
+
+### **invoked the Lambda**
+
+```
+aws lambda invoke --function-name hello-local-lambda --cli-binary-format raw-in-base64-out --payload fileb://event.json response.json
+```
+
+The emulator executed my Python handler and returned the expected response.
+
+
 # AWS Emulator – Complete Local POC Implementation Guide
 
 ## 1. Main Objective
