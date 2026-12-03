@@ -1,29 +1,25 @@
-
-
-### **1. First, I started the AWS Emulator container**
-
-```
+first, i build the aws emulator docker image using the dockerfile. once the image is ready, i start the emulator inside a docker container using the following command.
 docker run --rm --memory=2g --memory-swap=2g -p "127.0.0.1:9297:9297" -v "$env:USERPROFILE\.aws\emulator:/home/emulator/.aws/emulator" aws-emulator -p 9297
-```
+here, docker creates and starts a container using the aws emulator image.
 
-The `-p` option maps port 9297 on my Windows machine to port 9297 inside the Docker container.
+the --rm option automatically removes the container when it stops. the memory options limit the container's memory allocation to 2 gb. the port mapping exposes port 9297 from the container to port 9297 on my windows machine. i bind it to 127.0.0.1, so it is accessible only from my local machine.
 
-### **configured AWS CLI to connect to the emulator**
+the volume mapping connects a folder from my windows machine to a folder inside the container. this is important because the emulator generates its own credentials and ca certificate when it starts. through this volume mapping, those generated files become accessible from my windows machine.
+2. understanding credentials and the ca certificate
+when the aws emulator starts, it automatically generates its own access key, secret access key, and ca certificate. i don't create these manually.
 
-The most important command was:
+i use docker volume mapping to access the generated credentials and certificate from my windows machine.
 
-```
-$env:AWS_ENDPOINT_URL = "https://127.0.0.1:9297"
-```
+ca means certificate authority. the emulator generates its own ca certificate, which i configure in the aws cli. it allows the cli to verify and trust the emulator's https connection. without configuring the ca certificate, the cli may reject the connection because the emulator uses its own certificate rather than one issued by a publicly trusted certificate authority.
 
-This tells AWS CLI to send its AWS service requests to the local emulator instead of actual AWS endpoints.During its initialization, the emulator creates its local configuration and credential files. the credentials are generated insideInside the container:
-"When the AWS Emulator starts inside Docker, it generates its local credentials, configuration and CA certificate. I used Docker volume mapping to make the emulator's configuration directory accessible from my Windows machine. Then I configured AWS CLI to read the emulator-generated credentials and CA certificate from that local directory. This allows AWS CLI to authenticate its requests and establish an HTTPS connection with the emulator instead of using my actual AWS account credentials."
-I also configured:
+there are two different purposes here:
+- the access key and secret access key are used for authentication and signing aws api requests.
+- the ca certificate is used to verify the emulator's https server certificate and establish a trusted connection
 
-- Emulator-generated credentials for authentication.
-- CA certificate for HTTPS verification.
-- AWS region as `us-east-1`.
-- AWS CLI configuration file.
+
+
+
+
 
 ### **3. I verified the connection**
 
