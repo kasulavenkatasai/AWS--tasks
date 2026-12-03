@@ -22,19 +22,8 @@ these files are generated inside the container. but i also need to access them f
 that's why i use docker volume mapping.
 
 it connects these two locations:
-windows machine (host)
 
-host folder
 
-C:\Users\<your-user>\.aws\emulator
-
-volume mapping (-v)
-
-docker container
-
-container folder
-
-/home/emulator/.aws/emulator
 
 
 because both locations are connected, the generated files are accessible from windows without manually copying them from the container.
