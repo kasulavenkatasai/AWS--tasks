@@ -1,24 +1,50 @@
-first, i build the aws emulator docker image using the dockerfile. once the image is ready, i start the emulator inside a docker container using the following command.
-```
+1. starting the aws emulator using docker
+first, i build the aws emulator docker image using the dockerfile. once the image is ready, i start the emulator inside a docker container using this command:
 docker run --rm --memory=2g --memory-swap=2g -p "127.0.0.1:9297:9297" -v "$env:USERPROFILE\.aws\emulator:/home/emulator/.aws/emulator" aws-emulator -p 9297
-```
-here, docker creates and starts a container using the aws emulator image.
-
-the --rm option automatically removes the container when it stops. the memory options limit the container's memory allocation to 2 gb. the port mapping exposes port 9297 from the container to port 9297 on my windows machine. i bind it to 127.0.0.1, so it is accessible only from my local machine.
-
-the volume mapping connects a folder from my windows machine to a folder inside the container. this is important because the emulator generates its own credentials and ca certificate when it starts. through this volume mapping, those generated files become accessible from my windows machine.
-2. understanding credentials and the ca certificate
-when the aws emulator starts, it automatically generates its own access key, secret access key, and ca certificate. i don't create these manually.
-
-i use docker volume mapping to access the generated credentials and certificate from my windows machine.
-
-ca means certificate authority. the emulator generates its own ca certificate, which i configure in the aws cli. it allows the cli to verify and trust the emulator's https connection. without configuring the ca certificate, the cli may reject the connection because the emulator uses its own certificate rather than one issued by a publicly trusted certificate authority.
-
-there are two different purposes here:
-- the access key and secret access key are used for authentication and signing aws api requests.
-- the ca certificate is used to verify the emulator's https server certificate and establish a trusted connection
 
 
+when i execute this command, docker starts the aws emulator inside a container.
+
+let me explain the important parts of this command:
+1. --rm – automatically removes the container when it stops.
+2. --memory=2g --memory-swap=2g – limits the container's memory and memory-plus-swap allocation to 2 gb.
+3. -p "127.0.0.1:9297:9297" – maps port 9297 inside the container to port 9297 on my windows machine. by using 127.0.0.1, i make it accessible only from my local machine.
+4. -v – this is the docker volume mapping. it connects a folder on my windows machine with a folder inside the container.
+5. aws-emulator -p 9297 – specifies the emulator image and starts the emulator on port 9297.
+2. understanding docker volume mapping
+now, why do we need volume mapping?
+
+when the emulator starts, it automatically generates its own access key, secret access key, and ca certificate.
+
+these files are generated inside the container. but i also need to access them from my windows machine because i have to configure my aws cli with them.
+
+that's why i use docker volume mapping.
+
+it connects these two locations:
+windows machine (host)
+
+host folder
+
+C:\Users\<your-user>\.aws\emulator
+
+volume mapping (-v)
+
+docker container
+
+container folder
+
+/home/emulator/.aws/emulator
+
+
+because both locations are connected, the generated files are accessible from windows without manually copying them from the container.
+3. understanding credentials and the ca certificate
+once the emulator starts, it generates three important things:
+- access key: identifies the credentials used by the aws cli.
+- secret access key: used to sign aws api requests for authentication.
+- ca certificate: helps the aws cli verify and trust the emulator's https connection.
+ca means certificate authority.
+
+the emulator generates its own ca certificate, which i configure in the aws cli. it allows the cli to verify and trust the emulator's https connection. without configuring the ca certificate, the cli may reject the connection because the emulator uses its own certificate rather than one issued by a publicly trusted certificate authority.
 
 
 
