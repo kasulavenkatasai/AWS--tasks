@@ -1,7 +1,8 @@
 1. starting the aws emulator using docker
 first, i build the aws emulator docker image using the dockerfile. once the image is ready, i start the emulator inside a docker container using this command:
+```
 docker run --rm --memory=2g --memory-swap=2g -p "127.0.0.1:9297:9297" -v "$env:USERPROFILE\.aws\emulator:/home/emulator/.aws/emulator" aws-emulator -p 9297
-
+```
 
 when i execute this command, docker starts the aws emulator inside a container.
 
