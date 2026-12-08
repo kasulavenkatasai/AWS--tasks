@@ -1,21 +1,4 @@
 
-
-## 2. Configure AWS Emulator Endpoint
-
-Before executing AWS CLI commands, configure the AWS Emulator endpoint in PowerShell.
-
-```powershell
-$env:AWS_ENDPOINT_URL = "https://127.0.0.1:9297"
-```
-
-This environment variable tells the AWS CLI to send AWS service requests to the local AWS Emulator running at `127.0.0.1:9297`.
-
-Because this variable is configured in the current PowerShell session, AWS CLI commands such as CloudFormation and STS use the emulator endpoint without requiring `--endpoint-url` in every command.
-
-**Important:** This configuration is session-specific. If a new PowerShell window is opened, configure the variable again.
-
----
-
 ## 3. Start AWS Emulator Using Docker
 
 Navigate to the AWS Emulator project directory.
