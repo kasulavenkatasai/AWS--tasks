@@ -370,26 +370,3 @@ The application follows this request flow:
 The frontend communicates with the backend through API Gateway. It does
 not access DynamoDB directly.
 
-## Current project details
-
-  ----------------------------------------------------------------------------------------------------
-  Component                           Configuration
-  ----------------------------------- ----------------------------------------------------------------
-  Local emulator endpoint             `https://127.0.0.1:9297`
-
-  AWS region                          `us-east-1`
-
-  CloudFormation stack                `EmployeeManagementStack`
-
-  DynamoDB table                      `Employees`
-
-  Lambda function                     `employee-handler`
-
-  API Gateway ID                      `mp67t4dbd4`
-
-  Employee API URL                    `https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4/employees`
-
-  Frontend URL                        `http://localhost:8000`
-
-  Frontend files                      `index.html`, `style.css`, `script.js`
-  ----------------------------------------------------------------------------------------------------
