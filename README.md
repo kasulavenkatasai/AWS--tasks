@@ -371,7 +371,7 @@ I can access the frontend application in a browser at:
 http://localhost:8000
 ```
 
-aws dynamodb scan --table-name Employees- to check weather the data is saved in dynamodb or not
+aws dynamodb scan --table-name Employees   - to check weather the data is saved in dynamodb or not
 
 
 I keep the PowerShell window running while using the application.
