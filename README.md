@@ -1,46 +1,70 @@
+# Employee Management Application using AWS Emulator
 
-## 3. Start AWS Emulator Using Docker
+## Project Overview
 
-Navigate to the AWS Emulator project directory.
+I built an Employee Management application using the AWS Emulator. I
+used Docker to run the emulator locally and AWS CloudFormation to deploy
+the backend infrastructure.
 
-```powershell
-cd C:\aws-emulator-poc
-```
+The application uses the following AWS services:
 
-Build the Docker image:
+-   **Amazon API Gateway** -- Receives employee requests from the
+    frontend.
+-   **AWS Lambda** -- Processes employee information.
+-   **Amazon DynamoDB** -- Stores employee records.
+-   **AWS IAM** -- Provides the permissions required by the Lambda
+    function.
+-   **AWS CloudFormation** -- Creates and manages the backend resources.
 
-```powershell
-docker build -t aws-emulator .
-```
+The frontend is built using HTML, CSS, and JavaScript.
 
-This command builds the Docker image using the Dockerfile in the current directory and names the image `aws-emulator`.
+## 1. Start the AWS Emulator using Docker
 
-Start the emulator:
+I use this command to run the AWS Emulator inside a Docker container on
+my local machine. I configure the memory limit to 2 GB and map the
+required ports so I can access the emulator and its additional services.
+I also set the listener port range from 9298 to 9317, which is used by
+services such as API Gateway. The volume mapping connects my local
+`.aws/emulator` folder with the container folder, so the generated
+credentials, configuration files, and CA certificate are accessible from
+my Windows machine. The `--rm` option automatically removes the
+container when it stops.
 
-```powershell
+``` powershell
 docker run --rm --memory=2g --memory-swap=2g -p "127.0.0.1:9297:9297" -p "127.0.0.1:9298-9317:9298-9317" -e "EMULATOR_LISTENER_PORT_RANGE=9298-9317" -v "$env:USERPROFILE\.aws\emulator:/home/emulator/.aws/emulator" aws-emulator -p 9297
 ```
 
-Explanation:
+### Check the running container
 
-- `--rm`: Removes the container after it stops.
-- `--memory=2g`: Limits container memory to 2 GB.
-- `--memory-swap=2g`: Sets the memory-plus-swap limit to 2 GB.
-- `-p "127.0.0.1:9297:9297"`: Exposes the emulator service port.
-- `-p "127.0.0.1:9298-9317:9298-9317"`: Exposes the port range used by emulator services such as API Gateway.
-- `EMULATOR_LISTENER_PORT_RANGE=9298-9317`: Configures the emulator listener port range.
-- `-v`: Mounts the local emulator credentials and certificate directory into the container.
-- `-p 9297`: Starts the emulator on port 9297.
+I use the `docker ps` command to check whether the AWS Emulator
+container is running. It displays the container ID, image name, status,
+and mapped ports.
 
-The emulator runs in this PowerShell window. Keep it running while performing the remaining steps.
+``` powershell
+docker ps
+```
 
----
+Output:
 
-## 4. Configure AWS CLI Environment
+``` text
+CONTAINER ID   IMAGE          COMMAND                  CREATED         STATUS         PORTS                                NAMES
+85917211c973   aws-emulator   "aws-emulator -p 9297"   3 minutes ago   Up 3 minutes   127.0.0.1:9297-9317->9297-9317/tcp   compassionate_herschel
+```
 
-Open a second PowerShell window and configure the AWS CLI environment.
+The container status was `Up`, which confirmed that the emulator was
+running.
 
-```powershell
+## 2. Configure the AWS CLI
+
+I configured the AWS CLI to connect to my local AWS Emulator instead of
+the actual AWS cloud. I set the emulator endpoint, credentials file,
+configuration file, and CA certificate path. I also configured the AWS
+region as `us-east-1` and disabled EC2 metadata lookup and host prefix
+injection.
+
+I ran the following commands in PowerShell:
+
+``` powershell
 Remove-Item Env:AWS_ACCESS_KEY_ID, Env:AWS_SECRET_ACCESS_KEY, Env:AWS_SESSION_TOKEN, Env:AWS_PROFILE -ErrorAction SilentlyContinue
 
 $env:AWS_ENDPOINT_URL = "https://127.0.0.1:9297"
@@ -53,281 +77,319 @@ $env:AWS_EC2_METADATA_DISABLED = "true"
 $env:AWS_DISABLE_HOST_PREFIX_INJECTION = "true"
 ```
 
-These variables configure the AWS CLI to use the emulator's credentials, configuration, CA certificate, and region.
+### Check the generated emulator files
 
-### Verify Emulator Health
+I checked the emulator directory to locate the generated credentials
+file, configuration file, and CA certificate.
 
-```powershell
-curl.exe --cacert "$env:USERPROFILE\.aws\emulator\9297\ca.pem" https://127.0.0.1:9297/__admin/health
+``` powershell
+Get-ChildItem "$env:USERPROFILE\.aws\emulator\9297"
 ```
 
-Expected output:
+Output:
 
-```text
-ok
+``` text
+Mode                 LastWriteTime         Length Name
+----                 -------------         ------ ----
+-a----        12/10/2026   2:56 PM            570 ca.pem
+-a----        12/10/2026   2:56 PM            152 config
+-a----        12/10/2026   2:56 PM            116 emulator_credentials
+-a----        12/10/2026   2:56 PM            552 truststore.p12
 ```
 
-### Verify AWS Identity
+The emulator generated the credentials, configuration, CA certificate,
+and truststore files.
 
-```powershell
+### Verify AWS CLI authentication
+
+I ran the `aws sts get-caller-identity` command to verify that the AWS
+CLI was connected to the emulator.
+
+``` powershell
 aws sts get-caller-identity
 ```
 
-The emulator returned the account ID:
+Output:
 
-```text
-000000000000
+``` json
+{
+    "UserId": "AIDAH5I7GEMO7ADXNFAZU",
+    "Account": "000000000000",
+    "Arn": "arn:aws:iam::000000000000:user/emulator"
+}
 ```
 
-This confirms that the AWS CLI is communicating with the local emulator.
+The account ID `000000000000` and the emulator user ARN confirmed that
+the AWS CLI was communicating with the local emulator.
 
----
+## 3. Create the Employee Management project directory
 
-## 5. Create the Project Directory
+I created a separate directory for the Employee Management project and
+moved into it.
 
-Navigate to the project location and create the project directory.
-
-```powershell
-cd C:\aws-emulator-poc
-mkdir employee-management-poc
-cd employee-management-poc
+``` powershell
+New-Item -ItemType Directory -Force -Path "C:\aws-emulator-poc\employee-management-poc"
+Set-Location "C:\aws-emulator-poc\employee-management-poc"
 ```
 
-Create the CloudFormation template:
+I used this directory to keep the CloudFormation template and frontend
+application files together.
 
-```powershell
-New-Item -ItemType File -Name template.yaml
+## 4. Create and validate the CloudFormation template
+
+I created an empty file named `template.yaml`.
+
+``` powershell
+New-Item -ItemType File -Name "template.yaml"
 ```
 
-Open it using Notepad:
+I then added the CloudFormation template to define the backend
+infrastructure for the Employee Management application. It includes:
 
-```powershell
-notepad template.yaml
-```
+-   A DynamoDB table to store employee details.
+-   An IAM role to provide the required permissions.
+-   A Lambda function to handle employee operations.
+-   An API Gateway HTTP API with `POST /employees` and `GET /employees`
+    routes.
 
-Add the CloudFormation template defining the application's infrastructure.
+All these backend resources are defined in the CloudFormation template.
 
-### CloudFormation Resources
+### Validate the template
 
-The template provisions the following resources:
+I used the `aws cloudformation validate-template` command to check the
+template before deployment.
 
-1. **DynamoDB Table:** Creates an `Employees` table with `employeeId` as the partition key.
-2. **IAM Role:** Creates an execution role for the Lambda function with the required DynamoDB and CloudWatch Logs permissions.
-3. **Lambda Function:** Creates the `employee-handler` function using Python 3.12.
-4. **API Gateway HTTP API:** Creates the Employee Management API.
-5. **API Integration:** Connects API Gateway to Lambda using AWS_PROXY integration with payload format version 2.0.
-6. **POST Route:** Handles employee submissions.
-7. **GET Route:** Retrieves employee records.
-8. **Lambda Permission:** Allows API Gateway to invoke the Lambda function.
-9. **Default Stage:** Creates the `$default` API Gateway stage.
-
-The Lambda function handles both GET and POST requests.
-
-- POST: Validates employee details and stores the record in DynamoDB using `PutItem`.
-- GET: Retrieves employee records from DynamoDB using `Scan`.
-
-The template also includes the Lambda environment configuration for the DynamoDB endpoint and CA certificate.
-
----
-
-## 6. Validate the CloudFormation Template
-
-Run the following command from the project directory:
-
-```powershell
+``` powershell
 aws cloudformation validate-template --template-body file://template.yaml
 ```
 
-This validates the CloudFormation template syntax and checks whether the template can be processed.
+Output:
 
-The validation completed successfully and returned the template parameters and required IAM capability information.
+``` json
+{
+    "Parameters": [
+        {
+            "ParameterKey": "DynamoDBEndpointUrl",
+            "DefaultValue": "https://127.0.0.1:9297",
+            "NoEcho": false,
+            "Description": "Local AWS Emulator endpoint for Lambda SDK calls."
+        },
+        {
+            "ParameterKey": "DynamoDBCaBundlePath",
+            "DefaultValue": "/home/emulator/.aws/emulator/9297/ca.pem",
+            "NoEcho": false,
+            "Description": "CA certificate path inside the emulator container."
+        }
+    ],
+    "Description": "Employee Management Application using API Gateway, Lambda, IAM and DynamoDB.\n",
+    "Capabilities": [
+        "CAPABILITY_IAM"
+    ],
+    "CapabilitiesReason": "The following resource(s) require capabilities: [AWS::IAM::Role]"
+}
+```
 
----
+The validation command returned the template parameters and the
+`CAPABILITY_IAM` requirement. This confirmed that the emulator accepted
+the template for deployment.
 
-## 7. Deploy Infrastructure Using CloudFormation
+## 5. Deploy the CloudFormation stack
 
-Deploy the complete infrastructure using the following command:
+I used the `create-stack` command to deploy the Employee Management
+infrastructure through CloudFormation. I provided the stack name,
+template file, and IAM capability so CloudFormation could create the
+required resources.
 
-```powershell
+``` powershell
 aws cloudformation create-stack --stack-name EmployeeManagementStack --template-body file://template.yaml --capabilities CAPABILITY_IAM
 ```
 
-**Why `CAPABILITY_IAM`?**
+Output:
 
-The CloudFormation template creates an IAM role for Lambda. The capability flag acknowledges that the stack includes IAM resources.
-
-The `AWS_ENDPOINT_URL` environment variable configured earlier directs this command to the local emulator.
-
-The stack creation request returned a Stack ID associated with the emulator account:
-
-```text
-arn:aws:cloudformation:us-east-1:000000000000:stack/EmployeeManagementStack/a7f702ff-5edb-d2ef-adaf-e89cf4ceecf0
+``` json
+{
+    "StackId": "arn:aws:cloudformation:us-east-1:000000000000:stack/EmployeeManagementStack/ab782f20-05a6-1e1a-8872-6fc52b583265",
+    "OperationId": "d2015e3e-1f92-8d3e-e3f1-49192c64a4ff"
+}
 ```
 
-### Verify Stack Status
+I checked the stack status and received `CREATE_COMPLETE`, confirming
+that the stack deployment had completed successfully.
 
-```powershell
-aws cloudformation describe-stacks --stack-name EmployeeManagementStack
+### Retrieve CloudFormation outputs
+
+I used the `describe-stacks` command to retrieve the outputs of my
+deployed stack.
+
+``` powershell
+aws cloudformation describe-stacks --stack-name EmployeeManagementStack --query "Stacks[0].Outputs" --output table
 ```
 
-The stack reached:
+Output:
 
-```text
-CREATE_COMPLETE
+``` text
+-------------------------------------------------------------------------------------------------------------------------
+|                                                    DescribeStacks                                                     |
++--------------------------------+---------------------+----------------------------------------------------------------+
+|           Description          |      OutputKey      |                          OutputValue                           |
++--------------------------------+---------------------+----------------------------------------------------------------+
+|  DynamoDB employee table name  |  EmployeesTableName |  Employees                                                     |
+|  Employee Lambda function name |  LambdaFunctionName |  employee-handler                                              |
+|  API Gateway HTTP API ID       |  ApiId              |  mp67t4dbd4                                                    |
+|  API Gateway endpoint          |  ApiEndpoint        |  https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4            |
+|  Employee API route            |  EmployeesApiUrl    |  https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4/employees  |
++--------------------------------+---------------------+----------------------------------------------------------------+
 ```
 
-The CloudFormation outputs included:
+The deployed resource details were:
 
-- DynamoDB table name: `Employees`
-- Lambda function name: `employee-handler`
-- API ID: `mp67t4dbd4`
-- API endpoint: `https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4`
-- Employees API URL: `https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4/employees`
+  ----------------------------------------------------------------------------------------------------
+  Resource                            Value
+  ----------------------------------- ----------------------------------------------------------------
+  DynamoDB table                      `Employees`
 
-These outputs are used to test the backend and configure the frontend.
+  Lambda function                     `employee-handler`
 
----
+  API Gateway ID                      `mp67t4dbd4`
 
-## 8. Test API Gateway and Lambda
+  API endpoint                        `https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4`
 
-Before connecting the frontend, test the backend directly.
+  Employee API URL                    `https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4/employees`
+  ----------------------------------------------------------------------------------------------------
 
-### Check API Gateway Port
+## 6. Verify the Lambda function
 
-```powershell
-Test-NetConnection 127.0.0.1 -Port 9298
+I used the `get-function` command to retrieve the details of my deployed
+Lambda function.
+
+``` powershell
+aws lambda get-function --function-name employee-handler
 ```
 
-The port check returned:
+The important details from the output were:
 
-```text
-TcpTestSucceeded : True
+  Property             Value
+  -------------------- ------------------------
+  Function name        `employee-handler`
+  Runtime              `python3.12`
+  Handler              `index.lambda_handler`
+  Function state       `Active`
+  Last update status   `Successful`
+  Memory               128 MB
+  Timeout              15 seconds
+  DynamoDB table       `Employees`
+  Architecture         `x86_64`
+
+The function was active, and its last update status was successful.
+
+## 7. Frontend setup
+
+I created a separate `frontend` directory and prepared three files for
+the application.
+
+``` powershell
+New-Item -ItemType Directory -Force -Name frontend
+Set-Location .\frontend
+New-Item -ItemType File -Name index.html, style.css, script.js
 ```
 
----
+The frontend files are used for the following:
 
-## 9. Create the Frontend
+-   `index.html` -- Defines the application structure and employee form.
+-   `style.css` -- Handles the design and layout.
+-   `script.js` -- Handles frontend functionality and communicates with
+    API Gateway using JavaScript Fetch API.
 
-Navigate to the project directory:
+### JavaScript and API Gateway connection
 
-```powershell
-cd C:\aws-emulator-poc\employee-management-poc
+HTML creates the structure, CSS handles the design, and JavaScript makes
+the application functional.
+
+I used JavaScript to connect the Employee Management frontend with the
+AWS backend. When a user submits the employee form, JavaScript captures
+the entered details and sends them to API Gateway through a `POST`
+request. API Gateway invokes the Lambda function, which stores the
+information in DynamoDB. I also used `GET` requests to retrieve employee
+records and display them in the frontend table.
+
+The API endpoint configured in `script.js` is:
+
+``` javascript
+const API_URL = "https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4/employees";
 ```
 
-Create the frontend directory:
+## 8. Install the emulator CA certificate for the browser
 
-```powershell
-mkdir frontend
-cd frontend
-```
+I used this command to install the AWS Emulator's CA certificate into
+the Windows Trusted Root Certificate store.
 
-Create the frontend files:
-
-```powershell
-New-Item -ItemType File -Force index.html, style.css, script.js
-```
-
-Open the HTML file:
-
-```powershell
-notepad index.html
-```
-
-Open the CSS file:
-
-```powershell
-notepad style.css
-```
-
-Open the JavaScript file:
-
-```powershell
-notepad script.js
-```
-
-### Frontend Functionality
-
-**index.html**
-- Contains the employee form.
-- Provides Name, Age, and Department input fields.
-- Contains the Submit button.
-- Displays the employee records in a table.
-
-**style.css**
-- Defines the page layout and styling.
-- Styles the form, button, and employee table.
-- Includes responsive styling for smaller screens.
-
-**script.js**
-- Defines the API Gateway base URL.
-- Sends POST requests when the form is submitted.
-- Sends GET requests to retrieve existing employees.
-- Displays the retrieved records in the HTML table.
-- Reloads the employee list after a successful submission.
-
-The API base URL configured in JavaScript is:
-
-```javascript
-const API_URL = "https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4";
-```
-
-The frontend uses JavaScript Fetch API to communicate with API Gateway.
-
----
-
-## 10. Run the Frontend Using Python HTTP Server
-
-Navigate to the frontend directory:
-
-```powershell
-cd C:\aws-emulator-poc\employee-management-poc\frontend
-```
-
-Start the local Python HTTP server:
-
-```powershell
-python -m http.server 8000
-```
-
-The server displays:
-
-```text
-Serving HTTP on :: port 8000 (http://[::]:8000/) ...
-```
-
-Open the application in a browser:
-
-```text
-http://localhost:8000
-```
-
-The Python HTTP server serves the frontend files locally. It does not provision AWS infrastructure or host the application on AWS.
-
----
-
-## 11. Browser Certificate Configuration
-
-The emulator uses a local CA certificate. PowerShell API requests worked when the certificate was explicitly supplied using `--cacert`.
-
-To add the emulator CA certificate to the current Windows user's trusted Root certificate store, run:
-
-```powershell
+``` powershell
 certutil -user -addstore -f Root "$env:USERPROFILE\.aws\emulator\9297\ca.pem"
 ```
 
-The command returned:
+Since the emulator uses HTTPS with a self-generated certificate, Windows
+browsers may not trust it by default. Installing this certificate allows
+the browser to trust the emulator's certificate when the frontend
+communicates with API Gateway.
 
-```text
-Root "Trusted Root Certification Authorities"
-Signature matches Public Key
-Certificate "rcgen self signed cert" added to store.
-CertUtil: -addstore command completed successfully.
+Only install a certificate generated by the local emulator that I
+control.
+
+## 9. Start the frontend server
+
+I used Python's built-in HTTP server to host the frontend application
+locally on port `8000`.
+
+``` powershell
+python -m http.server 8000
 ```
 
-Restart the browser and verify that the API endpoint can be opened without a certificate warning.
+I can access the frontend application in a browser at:
 
-If the frontend still cannot retrieve employee records, inspect the browser Developer Tools Console and Network tab for certificate or CORS errors.
+``` text
+http://localhost:8000
+```
 
-**Note:** Backend POST and GET requests were successfully verified using PowerShell. Browser certificate and frontend-to-API connectivity still require final verification.
+I keep the PowerShell window running while using the application.
 
----
+## 10. Application request flow
+
+The application follows this request flow:
+
+1.  The user enters employee details in the frontend form.
+2.  JavaScript sends the employee information to API Gateway through a
+    `POST` request.
+3.  API Gateway invokes the Lambda function.
+4.  Lambda processes the request and stores the employee record in
+    DynamoDB.
+5.  For displaying records, JavaScript sends a `GET` request to API
+    Gateway.
+6.  Lambda retrieves the employee records from DynamoDB and returns them
+    to the frontend.
+
+The frontend communicates with the backend through API Gateway. It does
+not access DynamoDB directly.
+
+## Current project details
+
+  ----------------------------------------------------------------------------------------------------
+  Component                           Configuration
+  ----------------------------------- ----------------------------------------------------------------
+  Local emulator endpoint             `https://127.0.0.1:9297`
+
+  AWS region                          `us-east-1`
+
+  CloudFormation stack                `EmployeeManagementStack`
+
+  DynamoDB table                      `Employees`
+
+  Lambda function                     `employee-handler`
+
+  API Gateway ID                      `mp67t4dbd4`
+
+  Employee API URL                    `https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4/employees`
+
+  Frontend URL                        `http://localhost:8000`
+
+  Frontend files                      `index.html`, `style.css`, `script.js`
+  ----------------------------------------------------------------------------------------------------
