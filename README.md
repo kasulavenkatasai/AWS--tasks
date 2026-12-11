@@ -239,33 +239,7 @@ The deployed resource details were:
   Employee API URL                    `https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4/employees`
   ----------------------------------------------------------------------------------------------------
 
-## 6. Verify the Lambda function
-
-I used the `get-function` command to retrieve the details of my deployed
-Lambda function.
-
-``` powershell
-aws lambda get-function --function-name employee-handler
-```
-
-The important details from the output were:
-
-  Property             Value
-  -------------------- ------------------------
-  Function name        `employee-handler`
-  Runtime              `python3.12`
-  Handler              `index.lambda_handler`
-  Function state       `Active`
-  Last update status   `Successful`
-  Memory               128 MB
-  Timeout              15 seconds
-  DynamoDB table       `Employees`
-  Architecture         `x86_64`
-
-The function was active, and its last update status was successful.
-
-
-### Verify the deployed Lambda function
+## 6. Verify the Lambda functon
 
 I used the `get-function` command to check the Lambda function created by CloudFormation and review its configuration.
 
