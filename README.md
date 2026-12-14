@@ -368,3 +368,143 @@ The application follows this request flow:
 The frontend communicates with the backend through API Gateway. It does
 not access DynamoDB directly.
 
+
+
+
+
+
+
+
+
+## **1. First, I separated the Lambda code**
+
+I created a separate Python file called `index.py` and moved my Lambda code into it.
+
+```
+cd C:\aws-emulator-poc\employee-management-poc
+notepad .\lambda\index.py
+```
+
+Then I created a ZIP file:
+
+```
+Compress-Archive -Path ".\lambda\index.py" -DestinationPath ".\lambda\index.zip" -Force
+```
+
+I checked whether the ZIP was created:
+
+```
+Get-ChildItem ".\lambda"
+```
+
+## **2. Then, I created an S3 bucket**
+
+```
+aws s3api create-bucket --bucket employee-management-lambda-code-sai
+```
+
+After creating the bucket, I uploaded my ZIP file:
+
+```
+aws s3 cp ".\lambda\index.zip" "s3://employee-management-lambda-code-sai/lambda-code/index.zip"
+```
+
+I verified whether the file was uploaded:
+
+```
+aws s3 ls "s3://employee-management-lambda-code-sai/lambda-code/"
+```
+
+## **3. Then, I modified the CloudFormation template**
+
+I opened my `template.yaml`:
+
+```
+notepad .\template.yaml
+```
+
+I added two parameters:
+
+```
+LambdaCodeS3Bucket:
+  Type: String
+  Default: employee-management-lambda-code-sai
+
+LambdaCodeS3Key:
+  Type: String
+  Default: lambda-code/index.zip
+```
+
+Earlier, I was using `ZipFile` and keeping the Python code directly inside the template.
+
+I removed that and replaced it with:
+
+```
+Code:
+  S3Bucket: !Ref LambdaCodeS3Bucket
+  S3Key: !Ref LambdaCodeS3Key
+```
+
+## **4. I validated the CloudFormation template**
+
+```
+aws cloudformation validate-template --template-body file://template.yaml
+```
+
+The validation was successful.
+
+## **5. Then, I deployed the infrastructure**
+
+Initially, I tried updating the existing stack, but it was not found.
+
+```
+aws cloudformation update-stack --stack-name EmployeeManagementStack --template-body file://template.yaml --capabilities CAPABILITY_IAM
+```
+
+So I created the stack again:
+
+```
+aws cloudformation create-stack --stack-name EmployeeManagementStack --template-body file://template.yaml --capabilities CAPABILITY_IAM
+```
+
+The stack was created successfully.
+
+## **6. I verified the deployment**
+
+I checked the stack status:
+
+```
+aws cloudformation describe-stacks --stack-name EmployeeManagementStack
+```
+
+I checked all the resources:
+
+```
+aws cloudformation describe-stack-resources --stack-name EmployeeManagementStack
+```
+
+Then I checked my Lambda function:
+
+```
+aws lambda get-function --function-name employee-handler
+```
+
+There I verified that the Lambda code was coming from S3. It showed `RepositoryType: S3` and the function status was Active.
+
+## **7. Finally, I tested the application**
+
+I tested POST and GET operations using Lambda Invoke commands.
+
+I also checked whether the employee records were saved in DynamoDB:
+
+```
+aws dynamodb scan --table-name Employees
+```
+
+Then I started my frontend:
+
+```
+cd C:\aws-emulator-poc\employee-management-poc\frontend
+python -m http.server 8000
+```
+
