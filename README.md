@@ -489,22 +489,3 @@ Then I checked my Lambda function:
 aws lambda get-function --function-name employee-handler
 ```
 
-There I verified that the Lambda code was coming from S3. It showed `RepositoryType: S3` and the function status was Active.
-
-## **7. Finally, I tested the application**
-
-I tested POST and GET operations using Lambda Invoke commands.
-
-I also checked whether the employee records were saved in DynamoDB:
-
-```
-aws dynamodb scan --table-name Employees
-```
-
-Then I started my frontend:
-
-```
-cd C:\aws-emulator-poc\employee-management-poc\frontend
-python -m http.server 8000
-```
-
