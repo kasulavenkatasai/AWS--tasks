@@ -1,54 +1,52 @@
 
 
-## 1. Start the AWS Emulator using Docker
 
-I use this command to run the AWS Emulator inside a Docker container on
-my local machine. I configure the memory limit to 2 GB and map the
-required ports so I can access the emulator and its additional services.
-I also set the listener port range from 9298 to 9317, which is used by
-services such as API Gateway. The volume mapping connects my local
-`.aws/emulator` folder with the container folder, so the generated
-credentials, configuration files, and CA certificate are accessible from
-my Windows machine. The `--rm` option automatically removes the
-container when it stops.
+## **5. Start AWS Emulator Using Docker**
 
-``` powershell
+Open PowerShell and run:
+
+```
 docker run --rm --memory=2g --memory-swap=2g -p "127.0.0.1:9297:9297" -p "127.0.0.1:9298-9317:9298-9317" -e "EMULATOR_LISTENER_PORT_RANGE=9298-9317" -v "$env:USERPROFILE\.aws\emulator:/home/emulator/.aws/emulator" aws-emulator -p 9297
 ```
 
-### Check the running container
+### **Docker command explanation**
 
-I use the `docker ps` command to check whether the AWS Emulator
-container is running. It displays the container ID, image name, status,
-and mapped ports.
+| Parameter                          | Purpose                                                   |
+| ---------------------------------- | --------------------------------------------------------- |
+| `docker run`                       | Creates and starts a container.                           |
+| `--rm`                             | Removes the container when it stops.                      |
+| `--memory=2g`                      | Sets the container memory limit to 2 GB.                  |
+| `--memory-swap=2g`                 | Sets the memory-plus-swap limit to 2 GB.                  |
+| `-p 127.0.0.1:9297:9297`           | Publishes the main emulator port on the local machine.    |
+| `-p 127.0.0.1:9298-9317:9298-9317` | Publishes additional service listener ports.              |
+| `-e`                               | Sets the emulator listener port range.                    |
+| `-v`                               | Mounts the local emulator directory inside the container. |
+| `aws-emulator`                     | Docker image being run.                                   |
+| `-p 9297`                          | Starts the emulator on port 9297.                         |
 
-``` powershell
-docker ps
+The main emulator endpoint is:
+
+```
+https://127.0.0.1:9297
 ```
 
-Output:
+The application API Gateway endpoint uses port `9298`.
 
-``` text
-CONTAINER ID   IMAGE          COMMAND                  CREATED         STATUS         PORTS                                NAMES
-85917211c973   aws-emulator   "aws-emulator -p 9297"   3 minutes ago   Up 3 minutes   127.0.0.1:9297-9317->9297-9317/tcp   compassionate_herschel
+Keep the Docker terminal open while using the emulator.
+
+## **6. Configure AWS CLI for the Local Emulator**
+
+Open a second PowerShell window. This configuration directs AWS CLI requests to the local emulator and uses the emulator-generated credentials and certificate files.
+
+First, remove potentially conflicting environment variables:
+
 ```
-
-The container status was `Up`, which confirmed that the emulator was
-running.
-
-## 2. Configure the AWS CLI
-
-I configured the AWS CLI to connect to my local AWS Emulator instead of
-the actual AWS cloud. I set the emulator endpoint, credentials file,
-configuration file, and CA certificate path. I also configured the AWS
-region as `us-east-1` and disabled EC2 metadata lookup and host prefix
-injection.
-
-I ran the following commands in PowerShell:
-
-``` powershell
 Remove-Item Env:AWS_ACCESS_KEY_ID, Env:AWS_SECRET_ACCESS_KEY, Env:AWS_SESSION_TOKEN, Env:AWS_PROFILE -ErrorAction SilentlyContinue
+```
 
+Set the emulator endpoint and configuration paths:
+
+```
 $env:AWS_ENDPOINT_URL = "https://127.0.0.1:9297"
 $env:AWS_SHARED_CREDENTIALS_FILE = "$env:USERPROFILE\.aws\emulator\9297\emulator_credentials"
 $env:AWS_CONFIG_FILE = "$env:USERPROFILE\.aws\emulator\9297\config"
@@ -59,41 +57,60 @@ $env:AWS_EC2_METADATA_DISABLED = "true"
 $env:AWS_DISABLE_HOST_PREFIX_INJECTION = "true"
 ```
 
-### Check the generated emulator files
+### **Configuration explanation**
 
-I checked the emulator directory to locate the generated credentials
-file, configuration file, and CA certificate.
+| Variable                            | Purpose                                                                   |
+| ----------------------------------- | ------------------------------------------------------------------------- |
+| `AWS_ENDPOINT_URL`                  | Directs AWS CLI requests to the local emulator endpoint.                  |
+| `AWS_SHARED_CREDENTIALS_FILE`       | Points to the emulator credentials file.                                  |
+| `AWS_CONFIG_FILE`                   | Points to the emulator configuration file.                                |
+| `AWS_CA_BUNDLE`                     | Specifies the CA certificate used for TLS verification.                   |
+| `AWS_REGION`                        | Sets the AWS region to `us-east-1`.                                       |
+| `AWS_DEFAULT_REGION`                | Sets the default AWS CLI region to `us-east-1`.                           |
+| `AWS_EC2_METADATA_DISABLED`         | Disables EC2 metadata credential lookup.                                  |
+| `AWS_DISABLE_HOST_PREFIX_INJECTION` | Disables host-prefix injection for compatibility with the local endpoint. |
 
-``` powershell
+These environment variables apply to the current PowerShell session.
+
+## **7. Check the Emulator-Generated Files**
+
+I checked the emulator directory to locate the generated credentials, configuration, CA certificate, and truststore files.
+
+Run:
+
+```
 Get-ChildItem "$env:USERPROFILE\.aws\emulator\9297"
 ```
 
-Output:
+The generated files were:
 
-``` text
-Mode                 LastWriteTime         Length Name
-----                 -------------         ------ ----
--a----        12/10/2026   2:56 PM            570 ca.pem
--a----        12/10/2026   2:56 PM            152 config
--a----        12/10/2026   2:56 PM            116 emulator_credentials
--a----        12/10/2026   2:56 PM            552 truststore.p12
+```
+ca.pem
+config
+emulator_credentials
+truststore.p12
 ```
 
-The emulator generated the credentials, configuration, CA certificate,
-and truststore files.
+| File                   | Purpose                                             |
+| ---------------------- | --------------------------------------------------- |
+| `ca.pem`               | CA certificate used for emulator TLS communication. |
+| `config`               | Emulator AWS CLI configuration.                     |
+| `emulator_credentials` | Emulator access credentials.                        |
+| `truststore.p12`       | Certificate truststore generated by the emulator.   |
 
-### Verify AWS CLI authentication
+The files were present in the emulator directory.
 
-I ran the `aws sts get-caller-identity` command to verify that the AWS
-CLI was connected to the emulator.
+## **8. Verify AWS CLI Authentication**
 
-``` powershell
+Run:
+
+```
 aws sts get-caller-identity
 ```
 
-Output:
+The emulator returned:
 
-``` json
+```
 {
     "UserId": "AIDAH5I7GEMO7ADXNFAZU",
     "Account": "000000000000",
@@ -101,343 +118,115 @@ Output:
 }
 ```
 
-The account ID `000000000000` and the emulator user ARN confirmed that
-the AWS CLI was communicating with the local emulator.
+The account ID `000000000000` and the emulator user ARN confirmed that AWS CLI was communicating with the local emulator.
 
-## 3. Create the Employee Management project directory
-
-I created a separate directory for the Employee Management project and
-moved into it.
-
-``` powershell
-New-Item -ItemType Directory -Force -Path "C:\aws-emulator-poc\employee-management-poc"
-Set-Location "C:\aws-emulator-poc\employee-management-poc"
-```
-
-I used this directory to keep the CloudFormation template and frontend
-application files together.
-
-## 4. Create and validate the CloudFormation template
-
-I created an empty file named `template.yaml`.
-
-``` powershell
-New-Item -ItemType File -Name "template.yaml"
-```
-
-I then added the CloudFormation template to define the backend
-infrastructure for the Employee Management application. It includes:
-
--   A DynamoDB table to store employee details.
--   An IAM role to provide the required permissions.
--   A Lambda function to handle employee operations.
--   An API Gateway HTTP API with `POST /employees` and `GET /employees`
-    routes.
-
-All these backend resources are defined in the CloudFormation template.
-
-### Validate the template
-
-I used the `aws cloudformation validate-template` command to check the
-template before deployment.
-
-``` powershell
-aws cloudformation validate-template --template-body file://template.yaml
-```
-
-Output:
-
-``` json
-{
-    "Parameters": [
-        {
-            "ParameterKey": "DynamoDBEndpointUrl",
-            "DefaultValue": "https://127.0.0.1:9297",
-            "NoEcho": false,
-            "Description": "Local AWS Emulator endpoint for Lambda SDK calls."
-        },
-        {
-            "ParameterKey": "DynamoDBCaBundlePath",
-            "DefaultValue": "/home/emulator/.aws/emulator/9297/ca.pem",
-            "NoEcho": false,
-            "Description": "CA certificate path inside the emulator container."
-        }
-    ],
-    "Description": "Employee Management Application using API Gateway, Lambda, IAM and DynamoDB.\n",
-    "Capabilities": [
-        "CAPABILITY_IAM"
-    ],
-    "CapabilitiesReason": "The following resource(s) require capabilities: [AWS::IAM::Role]"
-}
-```
-
-The validation command returned the template parameters and the
-`CAPABILITY_IAM` requirement. This confirmed that the emulator accepted
-the template for deployment.
-
-## 5. Deploy the CloudFormation stack
-
-I used the `create-stack` command to deploy the Employee Management
-infrastructure through CloudFormation. I provided the stack name,
-template file, and IAM capability so CloudFormation could create the
-required resources.
-
-``` powershell
-aws cloudformation create-stack --stack-name EmployeeManagementStack --template-body file://template.yaml --capabilities CAPABILITY_IAM
-```
-
-Output:
-
-``` json
-{
-    "StackId": "arn:aws:cloudformation:us-east-1:000000000000:stack/EmployeeManagementStack/ab782f20-05a6-1e1a-8872-6fc52b583265",
-    "OperationId": "d2015e3e-1f92-8d3e-e3f1-49192c64a4ff"
-}
-```
-
-I checked the stack status and received `CREATE_COMPLETE`, confirming
-that the stack deployment had completed successfully.
-
-### Retrieve CloudFormation outputs
-
-I used the `describe-stacks` command to retrieve the outputs of my
-deployed stack.
-
-``` powershell
-aws cloudformation describe-stacks --stack-name EmployeeManagementStack --query "Stacks[0].Outputs" --output table
-```
-
-Output:
-
-``` text
--------------------------------------------------------------------------------------------------------------------------
-|                                                    DescribeStacks                                                     |
-+--------------------------------+---------------------+----------------------------------------------------------------+
-|           Description          |      OutputKey      |                          OutputValue                           |
-+--------------------------------+---------------------+----------------------------------------------------------------+
-|  DynamoDB employee table name  |  EmployeesTableName |  Employees                                                     |
-|  Employee Lambda function name |  LambdaFunctionName |  employee-handler                                              |
-|  API Gateway HTTP API ID       |  ApiId              |  mp67t4dbd4                                                    |
-|  API Gateway endpoint          |  ApiEndpoint        |  https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4            |
-|  Employee API route            |  EmployeesApiUrl    |  https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4/employees  |
-+--------------------------------+---------------------+----------------------------------------------------------------+
-```
-
-The deployed resource details were:
-
-  ----------------------------------------------------------------------------------------------------
-  Resource                            Value
-  ----------------------------------- ----------------------------------------------------------------
-  DynamoDB table                      `Employees`
-
-  Lambda function                     `employee-handler`
-
-  API Gateway ID                      `mp67t4dbd4`
-
-  API endpoint                        `https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4`
-
-  Employee API URL                    `https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4/employees`
-  ----------------------------------------------------------------------------------------------------
-
-## 6. Verify the Lambda functon
-
-I used the `get-function` command to check the Lambda function created by CloudFormation and review its configuration.
-
-```powershell
-aws lambda get-function --function-name employee-handler
-```
-
-The command returned the following important configuration details:
-
-```json
-{
-    "FunctionName": "employee-handler",
-    "FunctionArn": "arn:aws:lambda:us-east-1:000000000000:function:employee-handler",
-    "Runtime": "python3.12",
-    "Role": "arn:aws:iam::000000000000:role/EmployeeManagementStack-EmployeeLambdaRole-18ABD3492465",
-    "Handler": "index.lambda_handler",
-    "Timeout": 15,
-    "MemorySize": 128,
-    "Environment": {
-        "Variables": {
-            "DYNAMODB_ENDPOINT_URL": "https://127.0.0.1:9297",
-            "DYNAMODB_CA_BUNDLE": "/home/emulator/.aws/emulator/9297/ca.pem",
-            "TABLE_NAME": "Employees"
-        }
-    },
-    "State": "Active",
-    "LastUpdateStatus": "Successful",
-    "PackageType": "Zip",
-    "Architectures": [
-        "x86_64"
-    ]
-}
-```
-
-The output confirmed that the Lambda function was active, its last update was successful, and it was configured to use the local emulator endpoint and the `Employees` table.
-
-
-## 8. Frontend setup
-
-I created a separate `frontend` directory and prepared three files for
-the application.
-
-``` powershell
-New-Item -ItemType Directory -Force -Name frontend
-Set-Location .\frontend
-New-Item -ItemType File -Name index.html, style.css, script.js
-```
-
-The frontend files are used for the following:
-
--   `index.html` -- Defines the application structure and employee form.
--   `style.css` -- Handles the design and layout.
--   `script.js` -- Handles frontend functionality and communicates with
-    API Gateway using JavaScript Fetch API.
-
-### JavaScript and API Gateway connection
-
-HTML creates the structure, CSS handles the design, and JavaScript makes
-the application functional.
-
-I used JavaScript to connect the Employee Management frontend with the
-AWS backend. When a user submits the employee form, JavaScript captures
-the entered details and sends them to API Gateway through a `POST`
-request. API Gateway invokes the Lambda function, which stores the
-information in DynamoDB. I also used `GET` requests to retrieve employee
-records and display them in the frontend table.
-
-The API endpoint configured in `script.js` is:
-
-``` javascript
-const API_URL = "https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4/employees";
-```
-
-## 9. Install the emulator CA certificate for the browser
-
-I used this command to install the AWS Emulator's CA certificate into
-the Windows Trusted Root Certificate store.
-
-``` powershell
-certutil -user -addstore -f Root "$env:USERPROFILE\.aws\emulator\9297\ca.pem"
-```
-
-Since the emulator uses HTTPS with a self-generated certificate, Windows
-browsers may not trust it by default. Installing this certificate allows
-the browser to trust the emulator's certificate when the frontend
-communicates with API Gateway.
-
-Only install a certificate generated by the local emulator that I
-control.
-
-## 10. Start the frontend server
-
-I used Python's built-in HTTP server to host the frontend application
-locally on port `8000`.
-
-``` powershell
-python -m http.server 8000
-```
-
-I can access the frontend application in a browser at:
-
-``` text
-http://localhost:8000
-```
-
-aws dynamodb scan --table-name Employees   - to check weather the data is saved in dynamodb or not
-
-
-I keep the PowerShell window running while using the application.
-
-## 11. Application request flow
-
-The application follows this request flow:
-
-1.  The user enters employee details in the frontend form.
-2.  JavaScript sends the employee information to API Gateway through a
-    `POST` request.
-3.  API Gateway invokes the Lambda function.
-4.  Lambda processes the request and stores the employee record in
-    DynamoDB.
-5.  For displaying records, JavaScript sends a `GET` request to API
-    Gateway.
-6.  Lambda retrieves the employee records from DynamoDB and returns them
-    to the frontend.
-
-The frontend communicates with the backend through API Gateway. It does
-not access DynamoDB directly.
-
-
-
-
-
-
-
-
-
-## **1. First, I separated the Lambda code**
-
-I created a separate Python file called `index.py` and moved my Lambda code into it.
+## **9. Navigate to the Project Directory**
 
 ```
 cd C:\aws-emulator-poc\employee-management-poc
-notepad .\lambda\index.py
 ```
 
-Then I created a ZIP file:
+## **10. Create the Lambda Deployment ZIP**
+
+The Python backend code is in:
 
 ```
-Compress-Archive -Path ".\lambda\index.py" -DestinationPath ".\lambda\index.zip" -Force
+lambda/index.py
 ```
 
-I checked whether the ZIP was created:
+Package the file into a ZIP archive:
 
 ```
-Get-ChildItem ".\lambda"
+Compress-Archive -Path .\lambda\index.py -DestinationPath .\lambda\index-edit-delete.zip -Force
 ```
 
-## **2. Then, I created an S3 bucket**
+### **Command explanation**
+
+| Parameter          | Purpose                                 |
+| ------------------ | --------------------------------------- |
+| `Compress-Archive` | Creates a ZIP archive.                  |
+| `-Path`            | Specifies the source Python file.       |
+| `-DestinationPath` | Specifies where to create the ZIP file. |
+| `-Force`           | Overwrites the existing ZIP file.       |
+
+The ZIP contains `index.py` at its root:
+
+```
+index-edit-delete.zip
+└── index.py
+```
+
+The Lambda handler is configured as:
+
+```
+index.lambda_handler
+```
+
+This refers to the `lambda_handler` function inside `index.py`.
+
+## **11. Create the Amazon S3 Bucket**
+
+The S3 bucket stores the Lambda deployment package.
+
+Bucket name:
+
+```
+employee-management-lambda-code-sai
+```
+
+Create the bucket:
 
 ```
 aws s3api create-bucket --bucket employee-management-lambda-code-sai
 ```
 
-After creating the bucket, I uploaded my ZIP file:
+S3 is used as the deployment package storage location. CloudFormation references the bucket and object key when configuring the Lambda function.
+
+## **12. Upload the Lambda ZIP to S3**
+
+Upload the local ZIP file:
 
 ```
-aws s3 cp ".\lambda\index.zip" "s3://employee-management-lambda-code-sai/lambda-code/index.zip"
+aws s3 cp .\lambda\index-edit-delete.zip s3://employee-management-lambda-code-sai/lambda-code/index-edit-delete.zip
 ```
 
-I verified whether the file was uploaded:
+The S3 object location is:
 
 ```
-aws s3 ls "s3://employee-management-lambda-code-sai/lambda-code/"
+s3://employee-management-lambda-code-sai/lambda-code/index-edit-delete.zip
 ```
 
-## **3. Then, I modified the CloudFormation template**
-
-I opened my `template.yaml`:
+The resulting bucket structure is:
 
 ```
-notepad .\template.yaml
+employee-management-lambda-code-sai/
+└── lambda-code/
+    └── index-edit-delete.zip
 ```
 
-I added two parameters:
+## **13. CloudFormation Template**
+
+The project uses:
 
 ```
-LambdaCodeS3Bucket:
-  Type: String
-  Default: employee-management-lambda-code-sai
-
-LambdaCodeS3Key:
-  Type: String
-  Default: lambda-code/index.zip
+template.yaml
 ```
 
-Earlier, I was using `ZipFile` and keeping the Python code directly inside the template.
+The template defines the infrastructure required by the application.
 
-I removed that and replaced it with:
+| Resource             | Purpose                                           |
+| -------------------- | ------------------------------------------------- |
+| DynamoDB table       | Stores employee records in the `Employees` table. |
+| IAM execution role   | Provides Lambda with the required permissions.    |
+| Lambda function      | Executes the Python backend.                      |
+| API Gateway HTTP API | Exposes the application HTTP API.                 |
+| API Gateway routes   | Connect HTTP methods and paths to Lambda.         |
+| Lambda permission    | Allows API Gateway to invoke Lambda.              |
+| API Gateway stage    | Provides the deployed API endpoint.               |
+
+### **S3 reference in the Lambda resource**
+
+The Lambda resource in the template references the S3 bucket and object key:
 
 ```
 Code:
@@ -445,47 +234,255 @@ Code:
   S3Key: !Ref LambdaCodeS3Key
 ```
 
-## **4. I validated the CloudFormation template**
+The deployment values are:
+
+```
+LambdaCodeS3Bucket = employee-management-lambda-code-sai
+LambdaCodeS3Key = lambda-code/index-edit-delete.zip
+```
+
+### **How the ZIP reaches Lambda**
+
+1. The Python code is written in `lambda/index.py`.
+2. The code is packaged into `index-edit-delete.zip`.
+3. The ZIP is uploaded to the S3 bucket.
+4. The S3 bucket and object key are passed to CloudFormation.
+5. CloudFormation uses the S3 package location to configure the Lambda function.
+
+CloudFormation does not create or upload the ZIP. Those steps are performed before stack deployment.
+
+## **14. Validate the CloudFormation Template**
+
+Before deploying the infrastructure, validate the template:
 
 ```
 aws cloudformation validate-template --template-body file://template.yaml
 ```
 
-The validation was successful.
+The validation output identified these parameters:
 
-## **5. Then, I deployed the infrastructure**
+- `DynamoDBEndpointUrl`
+- `DynamoDBCaBundlePath`
+- `LambdaCodeS3Bucket`
+- `LambdaCodeS3Key`
 
-Initially, I tried updating the existing stack, but it was not found.
-
-```
-aws cloudformation update-stack --stack-name EmployeeManagementStack --template-body file://template.yaml --capabilities CAPABILITY_IAM
-```
-
-So I created the stack again:
+The template also requires:
 
 ```
-aws cloudformation create-stack --stack-name EmployeeManagementStack --template-body file://template.yaml --capabilities CAPABILITY_IAM
+CAPABILITY_IAM
 ```
 
-The stack was created successfully.
+This is because CloudFormation creates an IAM role.
 
-## **6. I verified the deployment**
+Template validation checks whether the template can be parsed and its basic structure is valid. It does not guarantee that every resource will deploy successfully.
 
-I checked the stack status:
+## **15. Deploy the Infrastructure Using CloudFormation**
 
-```
-aws cloudformation describe-stacks --stack-name EmployeeManagementStack
-```
-
-I checked all the resources:
+Deploy the stack:
 
 ```
-aws cloudformation describe-stack-resources --stack-name EmployeeManagementStack
+aws cloudformation create-stack --stack-name EmployeeManagementStack --template-body file://template.yaml --capabilities CAPABILITY_IAM --parameters ParameterKey=DynamoDBEndpointUrl,ParameterValue=https://127.0.0.1:9297 ParameterKey=DynamoDBCaBundlePath,ParameterValue=/home/emulator/.aws/emulator/9297/ca.pem ParameterKey=LambdaCodeS3Bucket,ParameterValue=employee-management-lambda-code-sai ParameterKey=LambdaCodeS3Key,ParameterValue=lambda-code/index-edit-delete.zip
 ```
 
-Then I checked my Lambda function:
+### **Deployment parameters**
+
+| Parameter              | Value                                      | Purpose                                                  |
+| ---------------------- | ------------------------------------------ | -------------------------------------------------------- |
+| `DynamoDBEndpointUrl`  | `https://127.0.0.1:9297`                   | Emulator endpoint used by Lambda to connect to DynamoDB. |
+| `DynamoDBCaBundlePath` | `/home/emulator/.aws/emulator/9297/ca.pem` | CA certificate path inside the emulator container.       |
+| `LambdaCodeS3Bucket`   | `employee-management-lambda-code-sai`      | S3 bucket containing the Lambda package.                 |
+| `LambdaCodeS3Key`      | `lambda-code/index-edit-delete.zip`        | Location of the ZIP inside the bucket.                   |
+
+### **Resources created by CloudFormation**
+
+CloudFormation reads `template.yaml` and creates the resources defined in it:
+
+1. DynamoDB table – `Employees`.
+2. Lambda execution IAM role.
+3. Lambda function – `employee-handler`.
+4. API Gateway – `EmployeeManagementAPI`.
+5. API Gateway routes for POST, GET, PUT, and DELETE.
+6. Lambda invocation permission.
+7. API Gateway stage.
+
+Stack name:
 
 ```
-aws lambda get-function --function-name employee-handler
+EmployeeManagementStack
 ```
 
+## **16. Check CloudFormation Deployment Status**
+
+Check the stack status:
+
+```
+aws cloudformation describe-stacks --stack-name EmployeeManagementStack --query "Stacks[0].StackStatus" --output text
+```
+
+The successful deployment returned:
+
+```
+CREATE_COMPLETE
+```
+
+This confirmed that CloudFormation had completed creating the application infrastructure.
+
+## **17. Verify the Deployed AWS Resources**
+
+### **DynamoDB**
+
+```
+aws dynamodb list-tables
+```
+
+Expected table:
+
+```
+Employees
+```
+
+### **Lambda**
+
+```
+aws lambda list-functions
+```
+
+Expected function:
+
+```
+employee-handler
+```
+
+The Lambda configuration included:
+
+```
+Runtime: python3.12
+Handler: index.lambda_handler
+```
+
+### **API Gateway**
+
+```
+aws apigatewayv2 get-apis
+```
+
+The deployed API details were:
+
+```
+Name: EmployeeManagementAPI
+Protocol: HTTP
+API ID: mp67t4dbd4
+```
+
+The API endpoint was:
+
+```
+https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4
+```
+
+If the stack is recreated, retrieve the current API ID again. The ID may change, so update the frontend API URL if necessary.
+
+## **18. API Routes and Backend Operations**
+
+The API Gateway is configured with four routes:
+
+| HTTP method | Route                     | Functionality               |
+| ----------- | ------------------------- | --------------------------- |
+| POST        | `/employees`              | Creates an employee.        |
+| GET         | `/employees`              | Retrieves employee records. |
+| PUT         | `/employees/{employeeId}` | Updates an employee.        |
+| DELETE      | `/employees/{employeeId}` | Deletes an employee.        |
+
+The Lambda function uses boto3 to communicate with the DynamoDB `Employees` table.
+
+The DynamoDB operations are:
+
+| Operation | DynamoDB method |
+| --------- | --------------- |
+| Create    | `put_item`      |
+| Retrieve  | `scan`          |
+| Update    | `update_item`   |
+| Delete    | `delete_item`   |
+
+## **19. Test the Backend API**
+
+Before starting the frontend, test the API Gateway endpoint directly:
+
+```
+curl.exe -k "https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4/employees"
+```
+
+The initial response was:
+
+```
+{
+    "count": 0,
+    "items": []
+}
+```
+
+This confirmed that API Gateway could communicate with Lambda and retrieve records from DynamoDB.
+
+The `-k` option is used here to bypass certificate verification for this local emulator test.
+
+## **20. Start the Frontend Application**
+
+The frontend is developed using HTML, CSS, and JavaScript.
+
+Open another PowerShell terminal and navigate to the frontend directory:
+
+```
+cd C:\aws-emulator-poc\employee-management-poc\frontend
+```
+
+Start the local web server:
+
+```
+python -m http.server 8000
+```
+
+Open the application in the browser:
+
+```
+http://localhost:8000
+```
+
+The frontend uses the API Gateway URL configured in `script.js`:
+
+```
+const API_URL = "https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4";
+```
+
+Make sure this API ID matches the currently deployed API.
+
+## **21. Employee Management Functionality**
+
+The application supports the following operations:
+
+| Operation          | Description                                         |
+| ------------------ | --------------------------------------------------- |
+| Create employee    | Adds a new employee record.                         |
+| Retrieve employees | Displays employee records from DynamoDB.            |
+| Edit employee      | Updates an existing employee using the employee ID. |
+| Delete employee    | Removes an employee record using the employee ID.   |
+
+### **Example: Create employee request flow**
+
+1. The user enters employee details in the frontend form.
+2. JavaScript sends a POST request to API Gateway.
+3. API Gateway invokes the Lambda function.
+4. Lambda validates the employee details.
+5. Lambda inserts the record into DynamoDB.
+6. Lambda returns an HTTP response.
+7. The frontend refreshes the employee list.
+
+The same frontend-to-API-to-Lambda flow is used for retrieving, updating, and deleting employee records.
+9. Install the emulator CA certificate for the browser
+I used this command to install the AWS Emulator's CA certificate into the Windows Trusted Root Certificate store.
+
+```
+certutil -user -addstore -f Root "$env:USERPROFILE\.aws\emulator\9297\ca.pem"
+```
+Since the emulator uses HTTPS with a self-generated certificate, Windows browsers may not trust it by default. Installing this certificate allows the browser to trust the emulator's certificate when the frontend communicates with API Gateway.
+
+Only install a certificate generated by the local emulator that I control.
