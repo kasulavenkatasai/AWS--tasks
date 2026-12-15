@@ -327,60 +327,6 @@ CREATE_COMPLETE
 
 This confirmed that CloudFormation had completed creating the application infrastructure.
 
-## **17. Verify the Deployed AWS Resources**
-
-### **DynamoDB**
-
-```
-aws dynamodb list-tables
-```
-
-Expected table:
-
-```
-Employees
-```
-
-### **Lambda**
-
-```
-aws lambda list-functions
-```
-
-Expected function:
-
-```
-employee-handler
-```
-
-The Lambda configuration included:
-
-```
-Runtime: python3.12
-Handler: index.lambda_handler
-```
-
-### **API Gateway**
-
-```
-aws apigatewayv2 get-apis
-```
-
-The deployed API details were:
-
-```
-Name: EmployeeManagementAPI
-Protocol: HTTP
-API ID: mp67t4dbd4
-```
-
-The API endpoint was:
-
-```
-https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4
-```
-
-If the stack is recreated, retrieve the current API ID again. The ID may change, so update the frontend API URL if necessary.
 
 ## **18. API Routes and Backend Operations**
 
@@ -395,35 +341,6 @@ The API Gateway is configured with four routes:
 
 The Lambda function uses boto3 to communicate with the DynamoDB `Employees` table.
 
-The DynamoDB operations are:
-
-| Operation | DynamoDB method |
-| --------- | --------------- |
-| Create    | `put_item`      |
-| Retrieve  | `scan`          |
-| Update    | `update_item`   |
-| Delete    | `delete_item`   |
-
-## **19. Test the Backend API**
-
-Before starting the frontend, test the API Gateway endpoint directly:
-
-```
-curl.exe -k "https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4/employees"
-```
-
-The initial response was:
-
-```
-{
-    "count": 0,
-    "items": []
-}
-```
-
-This confirmed that API Gateway could communicate with Lambda and retrieve records from DynamoDB.
-
-The `-k` option is used here to bypass certificate verification for this local emulator test.
 
 ## **20. Start the Frontend Application**
 
@@ -453,30 +370,6 @@ The frontend uses the API Gateway URL configured in `script.js`:
 const API_URL = "https://127.0.0.1:9298/_aws/execute-api/mp67t4dbd4";
 ```
 
-Make sure this API ID matches the currently deployed API.
-
-## **21. Employee Management Functionality**
-
-The application supports the following operations:
-
-| Operation          | Description                                         |
-| ------------------ | --------------------------------------------------- |
-| Create employee    | Adds a new employee record.                         |
-| Retrieve employees | Displays employee records from DynamoDB.            |
-| Edit employee      | Updates an existing employee using the employee ID. |
-| Delete employee    | Removes an employee record using the employee ID.   |
-
-### **Example: Create employee request flow**
-
-1. The user enters employee details in the frontend form.
-2. JavaScript sends a POST request to API Gateway.
-3. API Gateway invokes the Lambda function.
-4. Lambda validates the employee details.
-5. Lambda inserts the record into DynamoDB.
-6. Lambda returns an HTTP response.
-7. The frontend refreshes the employee list.
-
-The same frontend-to-API-to-Lambda flow is used for retrieving, updating, and deleting employee records.
 9. Install the emulator CA certificate for the browser
 I used this command to install the AWS Emulator's CA certificate into the Windows Trusted Root Certificate store.
 
